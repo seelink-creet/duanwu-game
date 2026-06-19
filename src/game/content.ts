@@ -1,0 +1,327 @@
+import type { CharacterConfig, ItemDefinition, LinkLetter, SourceRect } from "./types";
+
+export const DESIGN_WIDTH = 390;
+export const DESIGN_HEIGHT = 844;
+export const GAME_DURATION_MS = 20_000;
+export const LINK_LETTERS = ["L", "I", "N", "K"] as const satisfies readonly LinkLetter[];
+
+export const BACKGROUND_URLS = {
+  home: new URL("../../assets/04_backgrounds/home_bg.png", import.meta.url).href,
+  game: new URL("../../assets/04_backgrounds/game_bg.png", import.meta.url).href,
+  result: new URL("../../assets/04_backgrounds/result_bg.png", import.meta.url).href,
+  resultVariants: {
+    result_bg_01: new URL("../../assets/04_backgrounds/result_bg_01.png", import.meta.url).href,
+    result_bg_02: new URL("../../assets/04_backgrounds/result_bg_02.png", import.meta.url).href,
+    result_bg_03: new URL("../../assets/04_backgrounds/result_bg_03.png", import.meta.url).href,
+    result_bg_04: new URL("../../assets/04_backgrounds/result_bg_04.png", import.meta.url).href,
+  },
+} as const;
+
+export const BOAT_CONFIG = {
+  backImageUrl: new URL("../../assets/01_boat/dragon_back.png", import.meta.url).href,
+  frontImageUrl: new URL("../../assets/01_boat/dragon_front.png", import.meta.url).href,
+  shieldImageUrl: new URL("../../assets/01_boat/hudun.png", import.meta.url).href,
+  source: { x: 21, y: 158, w: 587, h: 314 } satisfies SourceRect,
+  shieldSource: { x: 0, y: 0, w: 314, h: 314 } satisfies SourceRect,
+  widthRatio: 0.32,
+  minWidth: 232,
+  maxWidth: 320,
+  centerYRatio: 0.77,
+  backLayer: 0,
+  backOffsetX: 0,
+  backOffsetY: 0,
+  backScale: 1,
+  frontLayer: 10,
+  frontOffsetX: 0,
+  frontOffsetY: -8,
+  frontScale: 1,
+  collision: {
+    xRatio: 0.16,
+    yRatio: 0.48,
+    widthRatio: 0.72,
+    heightRatio: 0.28,
+  },
+};
+
+export const CHARACTER_CONFIGS: CharacterConfig[] = [
+  {
+    id: "white_zongzi_row",
+    label: "白粽子划手",
+    sheetImageUrl: new URL(
+      "../../assets/02_characters/white_zongzi_row/sprite-sheet/sheet.png",
+      import.meta.url,
+    ).href,
+    sheetJsonUrl: new URL(
+      "../../assets/02_characters/white_zongzi_row/sprite-sheet/sheet.json",
+      import.meta.url,
+    ).href,
+    fallbackFrameUrls: [
+      new URL("../../assets/02_characters/white_zongzi_row/frames/frame_001.png", import.meta.url)
+        .href,
+      new URL("../../assets/02_characters/white_zongzi_row/frames/frame_002.png", import.meta.url)
+        .href,
+    ],
+    anchorX: 0.605,
+    anchorY: 0.54,
+    widthRatio: 0.36,
+    offsetX: -3,
+    offsetY: 8,
+    collisionWidthRatio: 0.52,
+    collisionHeightRatio: 0.58,
+    collisionOffsetXRatio: 0.02,
+    collisionOffsetYRatio: 0.14,
+    fps: 7,
+    layer: 1,
+  },
+  {
+    id: "green_zongzi_row",
+    label: "绿粽子划手",
+    sheetImageUrl: new URL(
+      "../../assets/02_characters/green_zongzi_row/sprite-sheet/sheet.png",
+      import.meta.url,
+    ).href,
+    sheetJsonUrl: new URL(
+      "../../assets/02_characters/green_zongzi_row/sprite-sheet/sheet.json",
+      import.meta.url,
+    ).href,
+    fallbackFrameUrls: [
+      new URL("../../assets/02_characters/green_zongzi_row/frames/frame_001.png", import.meta.url)
+        .href,
+      new URL("../../assets/02_characters/green_zongzi_row/frames/frame_002.png", import.meta.url)
+        .href,
+    ],
+    anchorX: 0.72,
+    anchorY: 0.55,
+    widthRatio: 0.36,
+    offsetX: 4,
+    offsetY: 8,
+    collisionWidthRatio: 0.58,
+    collisionHeightRatio: 0.58,
+    collisionOffsetXRatio: -0.02,
+    collisionOffsetYRatio: 0.12,
+    fps: 7,
+    layer: 2,
+  },
+  {
+    id: "child_drummer",
+    label: "小鼓手",
+    sheetImageUrl: new URL(
+      "../../assets/02_characters/child_drummer/sprite-sheet/sheet.png",
+      import.meta.url,
+    ).href,
+    sheetJsonUrl: new URL(
+      "../../assets/02_characters/child_drummer/sprite-sheet/sheet.json",
+      import.meta.url,
+    ).href,
+    fallbackFrameUrls: [
+      new URL("../../assets/02_characters/child_drummer/frames/frame_001.png", import.meta.url)
+        .href,
+      new URL("../../assets/02_characters/child_drummer/frames/frame_002.png", import.meta.url)
+        .href,
+    ],
+    anchorX: 0.435,
+    anchorY: 0.5,
+    widthRatio: 0.36,
+    offsetX: 2,
+    offsetY: 8,
+    collisionWidthRatio: 0.46,
+    collisionHeightRatio: 0.58,
+    collisionOffsetXRatio: 0,
+    collisionOffsetYRatio: 0.12,
+    fps: 7,
+    layer: 3,
+  },
+];
+
+export const ITEM_DEFINITIONS: ItemDefinition[] = [
+  {
+    id: "zongzi",
+    label: "粽子",
+    points: 10,
+    kind: "good",
+    weight: 26,
+    imageUrl: new URL("../../assets/03_items/frames/item_zongzi.png", import.meta.url).href,
+    source: { x: 69, y: 69, w: 166, h: 154 },
+  },
+  {
+    id: "mugwort",
+    label: "艾草",
+    points: 15,
+    kind: "good",
+    weight: 22,
+    imageUrl: new URL("../../assets/03_items/frames/item_mugwort.png", import.meta.url).href,
+    source: { x: 83, y: 42, w: 183, h: 209 },
+  },
+  {
+    id: "sachet",
+    label: "香囊",
+    points: 20,
+    kind: "good",
+    weight: 18,
+    imageUrl: new URL("../../assets/03_items/frames/item_sachet.png", import.meta.url).href,
+    source: { x: 72, y: 57, w: 174, h: 195 },
+  },
+  {
+    id: "rope",
+    label: "五彩绳",
+    points: 25,
+    kind: "good",
+    weight: 16,
+    imageUrl: new URL("../../assets/03_items/frames/item_rope.png", import.meta.url).href,
+    source: { x: 63, y: 68, w: 178, h: 199 },
+  },
+  {
+    id: "letter_l",
+    label: "L",
+    points: 20,
+    kind: "linkLetter",
+    linkLetter: "L",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_l.png", import.meta.url)
+      .href,
+    source: { x: 0, y: 0, w: 314, h: 314 },
+  },
+  {
+    id: "letter_i",
+    label: "I",
+    points: 20,
+    kind: "linkLetter",
+    linkLetter: "I",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_i.png", import.meta.url)
+      .href,
+    source: { x: 0, y: 0, w: 314, h: 314 },
+  },
+  {
+    id: "letter_n",
+    label: "N",
+    points: 20,
+    kind: "linkLetter",
+    linkLetter: "N",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_n.png", import.meta.url)
+      .href,
+    source: { x: 0, y: 0, w: 314, h: 314 },
+  },
+  {
+    id: "letter_k",
+    label: "K",
+    points: 20,
+    kind: "linkLetter",
+    linkLetter: "K",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_k.png", import.meta.url)
+      .href,
+    source: { x: 0, y: 0, w: 314, h: 314 },
+  },
+  {
+    id: "buff_x2",
+    label: "福气 X2",
+    points: 0,
+    kind: "buff",
+    buffType: "x2",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/buff/buff_x2.png", import.meta.url).href,
+    source: { x: 51, y: 55, w: 213, h: 190 },
+  },
+  {
+    id: "buff_x3",
+    label: "福气 X3",
+    points: 0,
+    kind: "buff",
+    buffType: "x3",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/buff/buff_x3.png", import.meta.url).href,
+    source: { x: 45, y: 46, w: 222, h: 217 },
+  },
+  {
+    id: "buff_speed",
+    label: "疾风接福",
+    points: 0,
+    kind: "buff",
+    buffType: "speed",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/buff/buff_speed.png", import.meta.url).href,
+    source: { x: 55, y: 51, w: 212, h: 215 },
+  },
+  {
+    id: "buff_hudun",
+    label: "艾草护盾",
+    points: 0,
+    kind: "buff",
+    buffType: "shield",
+    weight: 0,
+    imageUrl: new URL("../../assets/03_items/buff/buff_hudun.png", import.meta.url).href,
+    source: { x: 72, y: 48, w: 172, h: 216 },
+  },
+  {
+    id: "cloud",
+    label: "乌云",
+    points: -10,
+    kind: "bad",
+    weight: 12,
+    imageUrl: new URL("../../assets/03_items/frames/item_cloud.png", import.meta.url).href,
+    source: { x: 50, y: 54, w: 233, h: 206 },
+  },
+  {
+    id: "bug",
+    label: "小病虫",
+    points: -15,
+    kind: "bad",
+    weight: 8,
+    imageUrl: new URL("../../assets/03_items/frames/item_bug.png", import.meta.url).href,
+    source: { x: 70, y: 74, w: 187, h: 166 },
+  },
+];
+
+export const BLESSINGS = [
+  "粽有好运，舟到福来",
+  "端午安康，百事顺遂",
+  "艾香入户，福气满屋",
+  "五彩绕腕，好运常伴",
+  "一舟接福，全年不堵",
+  "龙舟破浪，好事成双",
+  "好运上岸，福气进门",
+] as const;
+
+export const AUDIO_MANIFEST = {
+  bgm: {
+    home: new URL("../../assets/06_audio/bgm/home_bgm.mp3", import.meta.url).href,
+    game: new URL("../../assets/06_audio/bgm/game_bgm.m4a", import.meta.url).href,
+    result: new URL("../../assets/06_audio/bgm/result_jingle.mp3", import.meta.url).href,
+  },
+  sfx: {
+    uiClick: new URL("../../assets/06_audio/sfx/ui_click.wav", import.meta.url).href,
+    start: new URL("../../assets/06_audio/sfx/start.wav", import.meta.url).href,
+    readyGo: new URL("../../assets/06_audio/sfx/readygo.wav", import.meta.url).href,
+    catchGood01: new URL("../../assets/06_audio/sfx/catch_good_01.wav", import.meta.url).href,
+    catchGood02: new URL("../../assets/06_audio/sfx/catch_good_02.wav", import.meta.url).href,
+    catchBad: new URL("../../assets/06_audio/sfx/catch_bad.wav", import.meta.url).href,
+    countdownTick: new URL("../../assets/06_audio/sfx/countdown_tick.wav", import.meta.url).href,
+    gameFinish: new URL("../../assets/06_audio/sfx/game_finish.wav", import.meta.url).href,
+    linkBonus: new URL("../../assets/06_audio/sfx/link_bonus.wav", import.meta.url).href,
+  },
+  voice: {
+    gameStart: new URL(
+      "../../assets/06_audio/voice/intro/voice_game_start_01.wav",
+      import.meta.url,
+    ).href,
+    countdown3s: new URL(
+      "../../assets/06_audio/voice/intro/voice_countdown_3s.wav",
+      import.meta.url,
+    ).href,
+    results: [
+      new URL("../../assets/06_audio/voice/result/voice_result_01.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_02.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_03.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_04.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_05.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_06.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_07.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_08.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_09.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_10.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_11.wav", import.meta.url).href,
+    ],
+  },
+} as const;

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#126a58" />
+    <title>端午接福龙舟赛</title>
+  </head>
+  <body>
+    <main id="app" class="app" data-screen="loading">
+      <canvas
+        id="game-canvas"
+        class="game-canvas"
+        aria-label="端午接福龙舟赛游戏画面"
+      ></canvas>
+
+      <section id="loading-screen" class="screen loading-screen">
+        <div class="loading-mark">福</div>
+        <p>资源加载中...</p>
+      </section>
+
+      <section id="home-screen" class="screen home-screen" hidden>
+        <p class="home-credit">LinkLiu制作</p>
+        <div class="home-copy">
+          <p class="eyebrow">端午安康</p>
+          <h1>端午接福龙舟赛</h1>
+          <p class="subtitle">20秒接住你的端午好运</p>
+        </div>
+
+        <div class="home-actions">
+          <button id="timed-button" class="primary-button" type="button">
+            20秒接福
+          </button>
+          <button id="endless-button" class="secondary-button" type="button">
+            无尽挑战
+          </button>
+          <button id="catalog-button" class="catalog-button" type="button" hidden>
+            <span>端午图鉴</span>
+            <small>已解锁</small>
+          </button>
+          <div class="rule-strip" aria-label="玩法说明">
+            <span>接粽子、艾草、香囊、五彩绳加福气</span>
+            <span>避开乌云和小病虫</span>
+          </div>
+        </div>
+      </section>
+
+      <div id="game-hud" class="game-hud" hidden>
+        <div id="time-pill" class="hud-pill time-pill">
+          <span id="time-label" class="hud-label">倒计时</span>
+          <strong id="timer-value">20</strong>
+        </div>
+        <div id="countdown-pop" class="countdown-pop" hidden>3</div>
+        <div class="hud-pill score-pill">
+          <span class="hud-label">福气值</span>
+          <strong id="score-value">0</strong>
+        </div>
+        <div id="health-pill" class="hud-pill health-pill">
+          <span class="hud-label">安康值</span>
+          <strong id="health-value">10/10</strong>
+        </div>
+        <div id="level-pill" class="hud-pill level-pill">
+          <span class="hud-label">难度</span>
+          <strong id="level-value">Lv.1</strong>
+        </div>
+        <div id="link-meter" class="link-meter" aria-label="LINK 福字母收集">
+          <span data-link-letter="L">L</span>
+          <span data-link-letter="I">I</span>
+          <span data-link-letter="N">N</span>
+          <span data-link-letter="K">K</span>
+        </div>
+        <div id="link-bonus-timer" class="link-bonus-timer" hidden>
+          福气加成 5s
+        </div>
+        <div id="buff-status-list" class="buff-status-list" hidden></div>
+      </div>
+      <div id="link-bonus-pop" class="link-bonus-pop" hidden>
+        <strong>LINK 福气加成</strong>
+        <span>5秒好运翻倍</span>
+      </div>
+
+      <div id="endless-difficulty-modal" class="difficulty-modal" hidden>
+        <div class="difficulty-panel" role="dialog" aria-modal="true" aria-labelledby="difficulty-title">
+          <p class="eyebrow">无尽挑战</p>
+          <h2 id="difficulty-title">选择难度</h2>
+          <div id="difficulty-options" class="difficulty-options" aria-label="无尽模式难度">
+            <button type="button" data-endless-difficulty="1">1</button>
+            <button type="button" data-endless-difficulty="2">2</button>
+            <button type="button" data-endless-difficulty="3">3</button>
+            <button type="button" data-endless-difficulty="4">4</button>
+            <button type="button" data-endless-difficulty="5">5</button>
+            <button type="button" data-endless-difficulty="6">6</button>
+            <button type="button" data-endless-difficulty="7">7</button>
+            <button type="button" data-endless-difficulty="8">8</button>
+            <button type="button" data-endless-difficulty="9">9</button>
+            <button type="button" data-endless-difficulty="master">大师</button>
+          </div>
+          <div class="difficulty-actions">
+            <button id="difficulty-cancel-button" class="secondary-button" type="button">
+              返回
+            </button>
+            <button id="difficulty-start-button" class="primary-button" type="button">
+              开始挑战
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <button
+        id="sound-toggle"
+        class="icon-button sound-toggle"
+        type="button"
+        aria-label="声音开关"
+        hidden
+      >
+        声
+      </button>
+
+      <section id="result-screen" class="screen result-screen" hidden>
+        <div id="link-rain" class="link-rain" aria-hidden="true" hidden></div>
+        <div class="result-copy">
+          <p id="result-eyebrow" class="eyebrow">福气签</p>
+          <h2 id="result-title">小福粽</h2>
+          <div class="score-lockup">
+            <span id="result-score-label">福气值</span>
+            <strong id="result-score">0</strong>
+          </div>
+          <div id="endless-result-stats" class="result-stats" hidden>
+            <div>
+              <span>坚持时间</span>
+              <strong id="result-time">00:00</strong>
+            </div>
+            <div>
+              <span>历史最高纪录</span>
+              <strong id="result-record">0分 / 00:00</strong>
+              <em id="result-record-badge" hidden>新纪录</em>
+            </div>
+            <div id="result-link-count-wrap" hidden>
+              <span>LINK 福气加成</span>
+              <strong id="result-link-count">0 次</strong>
+            </div>
+            <div id="result-difficulty-wrap" hidden>
+              <span>难度</span>
+              <strong id="result-difficulty">Lv.1</strong>
+            </div>
+            <div id="result-multiplier-wrap" hidden>
+              <span>难度加成</span>
+              <strong id="result-multiplier">x1.0</strong>
+            </div>
+            <div id="result-hidden-blessing-wrap" hidden>
+              <span>隐藏祝福</span>
+              <strong id="result-hidden-blessing">福气满屏</strong>
+            </div>
+          </div>
+          <p id="result-rank" class="result-rank" hidden>初试龙舟手</p>
+          <p id="result-blessing" class="result-blessing">
+            粽有好运，舟到福来
+          </p>
+          <p id="catalog-unlock-tip" class="catalog-unlock-tip" hidden>
+            你已解锁端午图鉴
+          </p>
+        </div>
+
+        <div class="result-actions">
+          <button id="restart-button" class="secondary-button" type="button">
+            再玩一次
+          </button>
+          <button id="home-button" class="secondary-button" type="button" hidden>
+            返回首页
+          </button>
+          <button id="challenge-endless-button" class="secondary-button" type="button" hidden>
+            挑战无尽模式
+          </button>
+          <button id="save-button" class="primary-button" type="button">
+            保存福气签
+          </button>
+        </div>
+      </section>
+
+      <section id="catalog-screen" class="screen catalog-screen" hidden>
+        <div class="catalog-copy">
+          <p class="eyebrow">端午安康</p>
+          <h2>端午图鉴</h2>
+        </div>
+        <div class="catalog-panel">
+          <div id="catalog-list" class="catalog-list" aria-label="端午图鉴道具列表"></div>
+          <article class="catalog-detail">
+            <img id="catalog-detail-image" alt="" />
+            <h3 id="catalog-detail-name">粽子</h3>
+            <p id="catalog-detail-description"></p>
+          </article>
+        </div>
+        <div class="catalog-actions">
+          <button id="catalog-home-button" class="secondary-button" type="button">
+            返回首页
+          </button>
+        </div>
+      </section>
+
+      <div id="poster-modal" class="poster-modal" hidden>
+        <div class="poster-panel" role="dialog" aria-modal="true" aria-label="福气签预览">
+          <button id="poster-close" class="icon-button poster-close" type="button" aria-label="关闭">
+            ×
+          </button>
+          <img id="poster-image" alt="端午福气签" />
+          <a id="poster-download" class="download-link" download="端午福气签.png">
+            下载图片
+          </a>
+          <p>微信内可长按图片保存</p>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

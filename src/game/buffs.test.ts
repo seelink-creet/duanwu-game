@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { BACKGROUND_URLS, BOAT_CONFIG, ITEM_DEFINITIONS } from "./content";
+import { getBoatMetrics } from "./layout";
+import {
+  createGameState,
+  getActiveSpawnMultiplier,
+  getActiveStatusLabels,
+  updateGameState,
+} from "./simulation";
+import type { GameEvent, GameState } from "./types";
+
+describe("buff resources", () => {
+  it("declares buff item definitions, shield art, and poster background variants", () => {
+    const definitions = new Map(ITEM_DEFINITIONS.map((item) => [item.id, item]));
+
+    expect(definitions.get("buff_x2")).toMatchObject({ kind: "buff", buffType: "x2" });
+    expect(definitions.get("buff_x3")).toMatchObject({ kind: "buff", buffType: "x3" });
+    expect(definitions.get("buff_speed")).toMatchObject({ kind: "buff", buffType: "speed" });
+    expect(definitions.get("buff_hudun")).toMatchObject({ kind: "buff", buffType: "shield" });
+    expect(definitions.get("buff_x2")?.source).toEqual({ x: 51, y: 55, w: 213, h: 190 });
+    expect(definitions.get("buff_x3")?.source).toEqual({ x: 45, y: 46, w: 222, h: 217 });
+    expect(definitions.get("buff_speed")?.source).toEqual({ x: 55, y: 51, w: 212, h: 215 });
+    expect(definitions.get("buff_hudun")?.source).toEqual({ x: 72, y: 48, w: 172, h: 216 });
+    expect((BOAT_CONFIG as { shieldImageUrl?: string }).shieldImageUrl).toContain("hudun.png");
+    expect(Object.keys((BACKGROUND_URLS as { resultVariants?: Record<string, string> }).resultVariants ?? {}))
+      .toEqual(["result_bg_01", "result_bg_02", "result_bg_03", "result_bg_04"]);
+  });
+});
+
+describe("spawn multiplier buffs", () => {
+  it("keeps X2 active for 5 seconds and then restores X1", () => {
+    const state = createGameState(390, 844, "timed");
+
+    catchItem(state, "buff_x2");
+
+    expect(getActiveSpawnMultiplier(state)).toBe(2);
+    expect(getActiveStatusLabels(state)).toContain("福气 X2 5s");
+
+    updateGameState(state, 4_999, () => 0.5);
+    expect(getActiveSpawnMultiplier(state)).toBe(2);
+
+    updateGameState(state, 2, () => 0.5);
+    expect(getActiveSpawnMultiplier(state)).toBe(1);
+  });
+
+  it("keeps X3 higher priority than X2 without multiplicative stacking", () => {
+    const state = createGameState(390, 844, "timed");
+
+    catchItem(state, "buff_x2");
+    expect(getActiveSpawnMultiplier(state)).toBe(2);
+
+    catchItem(state, "buff_x3");
+    expect(getActiveSpawnMultiplier(state)).toBe(3);
+
+    updateGameState(state, 1_000, () => 0.5);
+    catchItem(state, "buff_x2");
+
+    expect(getActiveSpawnMultiplier(state)).toBe(3);
+    expect(getActiveStatusLabels(state)).toContain("福气 X3 5s");
+  });
+
+  it("upgrades LINK Bonus plus X2 or X3 to X5 and never exceeds X5", () => {
+    const state = createGameState(390, 844, "endless");
+
+    catchItem(state, "buff_x2");
+    catchItem(state, "letter_l");
+    catchItem(state, "letter_i");
+    catchItem(state, "letter_n");
+    catchItem(state, "letter_k");
+
+    expect(getActiveSpawnMultiplier(state)).toBe(5);
+    expect(getActiveStatusLabels(state)).toContain("福气爆发 X5 5s");
+
+    catchItem(state, "buff_x3");
+    expect(getActiveSpawnMultiplier(state)).toBe(5);
+
+    updateGameState(state, 5_001, () => 0.5);
+    expect(getActiveSpawnMultiplier(state)).toBe(1);
+  });
+});
+
+describe("speed buff", () => {
+  it("doubles falling speed and increases boat easing while active for 10 seconds", () => {
+    const normal = createGameState(390, 844, "timed");
+    const boosted = createGameState(390, 844, "timed");
+    normal.nextSpawnInMs = Number.POSITIVE_INFINITY;
+    boosted.nextSpawnInMs = Number.POSITIVE_INFINITY;
+
+    catchItem(boosted, "buff_speed");
+    addLooseItem(normal, "zongzi", { x: 24, y: 24, speed: 100 });
+    addLooseItem(boosted, "zongzi", { x: 24, y: 24, speed: 100 });
+    normal.boatTargetX = normal.boatX + 120;
+    boosted.boatTargetX = boosted.boatX + 120;
+
+    updateGameState(normal, 1_000, () => 0.5);
+    updateGameState(boosted, 1_000, () => 0.5);
+
+    expect(boosted.items[0].y - 24).toBeGreaterThan((normal.items[0].y - 24) * 1.8);
+    expect(boosted.boatX - 195).toBeGreaterThan(normal.boatX - 195);
+    expect(getActiveStatusLabels(boosted)).toContain("疾风接福 9s");
+
+    updateGameState(boosted, 9_001, () => 0.5);
+    expect(getActiveStatusLabels(boosted).some((label) => label.startsWith("疾风接福"))).toBe(false);
+  });
+});
+
+describe("shield buff", () => {
+  it("keeps shield active for 5 seconds and blocks bad items without health loss", () => {
+    const state = createGameState(390, 844, "endless");
+    state.nextSpawnInMs = Number.POSITIVE_INFINITY;
+
+    catchItem(state, "buff_hudun");
+    expect((state as { shieldActive?: boolean }).shieldActive).toBe(true);
+    expect(getActiveStatusLabels(state)).toContain("艾草护盾 5s");
+
+    const boat = getBoatMetrics(state.width, state.height, state.boatX);
+    addLooseItem(state, "bug", {
+      x: boat.x + boat.width * 0.5,
+      y: boat.y - 10,
+      speed: 0,
+    });
+    addLooseItem(state, "zongzi", {
+      x: boat.x + boat.width * 0.52,
+      y: boat.y + boat.height * 0.54,
+      speed: 0,
+    });
+
+    updateGameState(state, 16, () => 0.5);
+
+    expect(state.health).toBe(10);
+    expect(state.score).toBe(10);
+    expect(state.finished).toBe(false);
+    expect(state.items.some((item) => item.definitionId === "bug" && item.isDissolving)).toBe(true);
+
+    updateGameState(state, 5_001, () => 0.5);
+    expect((state as { shieldActive?: boolean }).shieldActive).toBe(false);
+  });
+});
+
+function catchItem(state: GameState, definitionId: string): GameEvent[] {
+  const definition = ITEM_DEFINITIONS.find((item) => item.id === definitionId);
+  expect(definition).toBeDefined();
+  if (!definition) return [];
+
+  const boat = getBoatMetrics(state.width, state.height, state.boatX);
+  state.items.push({
+    id: state.nextId++,
+    definitionId,
+    x: boat.x + boat.width * 0.52,
+    y: boat.y + boat.height * 0.54,
+    size: 36,
+    speed: 0,
+    rotation: 0,
+    spin: 0,
+    wobble: 0,
+    ageMs: 0,
+  });
+
+  return updateGameState(state, 16, () => 0.5);
+}
+
+function addLooseItem(
+  state: GameState,
+  definitionId: string,
+  overrides: Partial<Pick<GameState["items"][number], "x" | "y" | "speed">> = {},
+): void {
+  state.items.push({
+    id: state.nextId++,
+    definitionId,
+    x: overrides.x ?? 32 + state.items.length * 36,
+    y: overrides.y ?? 96,
+    size: 36,
+    speed: overrides.speed ?? 0,
+    rotation: 0,
+    spin: 0,
+    wobble: 0,
+    ageMs: 0,
+  });
+}
