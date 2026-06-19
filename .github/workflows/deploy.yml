@@ -36,7 +36,7 @@ jobs:
         run: npm ci
 
       - name: Build
-        run: VITE_BASE=/duanwu-game/ npm run build
+        run: VITE_BASE=/ npm run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
