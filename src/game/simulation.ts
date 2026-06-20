@@ -8,6 +8,7 @@ import {
   getShieldCollisionRect,
   rectsIntersect,
 } from "./layout";
+import { getEffectBudget, getMaxActiveFallingItems, getMinSpawnIntervalMs } from "./performance";
 import type {
   BuffType,
   EndlessDifficultyId,
@@ -33,7 +34,6 @@ const ENDLESS_MISSED_LINK_MAX_RESPAWN_MS = 12_000;
 const ENDLESS_LINK_BONUS_DURATION_MS = 5_000;
 const ENDLESS_LINK_BONUS_COOLDOWN_MS = 15_000;
 const ENDLESS_LINK_BONUS_BAD_BUFFER_MS = 500;
-const MAX_ACTIVE_FALLING_ITEMS = 34;
 const BAD_ITEM_DISSOLVE_MS = 250;
 const MULTIPLIER_BUFF_DURATION_MS = 5_000;
 const SPEED_BUFF_DURATION_MS = 10_000;
@@ -111,6 +111,7 @@ export function createGameState(
     scoreMultiplier: endlessDifficulty.scoreMultiplier,
     boatX,
     boatTargetX: boatX,
+    performanceTier: "high",
     items: [],
     floatTexts: [],
     bursts: [],
@@ -441,9 +442,10 @@ function updateTimedLinkSpawns(
 }
 
 function canSpawnMoreItems(state: GameState): boolean {
-  if (getActiveFallingItemCount(state) >= MAX_ACTIVE_FALLING_ITEMS) return false;
+  const maxActiveItems = getMaxActiveFallingItems(state.width, state.performanceTier, state.linkBonusActive);
+  if (getActiveFallingItemCount(state) >= maxActiveItems) return false;
   if (state.mode === "timed") return state.elapsedMs < GAME_DURATION_MS - 250;
-  return getActiveFallingItemCount(state) < MAX_ACTIVE_FALLING_ITEMS;
+  return getActiveFallingItemCount(state) < maxActiveItems;
 }
 
 function getActiveFallingItemCount(state: GameState): number {
@@ -510,10 +512,18 @@ function getNextSpawnIntervalMs(state: GameState, progress: number, rng: RandomS
   const spawnMultiplier = getActiveSpawnMultiplier(state);
   if (state.mode === "endless") {
     const difficulty = getEndlessDifficulty(state.elapsedMs, state.endlessDifficultyId);
-    return clamp((difficulty.spawnIntervalMs + rng() * 70 - 35) / spawnMultiplier, 150, 900);
+    return clamp(
+      (difficulty.spawnIntervalMs + rng() * 70 - 35) / spawnMultiplier,
+      getMinSpawnIntervalMs(state.width, state.performanceTier, state.linkBonusActive),
+      900,
+    );
   }
   const base = 680 - progress * 240;
-  return clamp((base + rng() * 170 - 60) / spawnMultiplier, 150, 760);
+  return clamp(
+    (base + rng() * 170 - 60) / spawnMultiplier,
+    getMinSpawnIntervalMs(state.width, state.performanceTier, false),
+    760,
+  );
 }
 
 function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: GameEvent[]): void {
@@ -548,11 +558,11 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
     }
     if (catchRects.some((rect) => rectsIntersect(itemRect, rect))) {
       const catchResult = applyCaughtItem(state, definition);
-      state.floatTexts.push(createFloatText(state, definition, catchResult, item.x, item.y));
+      pushFloatText(state, createFloatText(state, definition, catchResult, item.x, item.y));
       if (catchResult.linkBonusCompleted && catchResult.linkBonusDelta) {
-        state.floatTexts.push(createLinkBonusFloatText(state, catchResult.linkBonusDelta, item.x, item.y - 26));
+        pushFloatText(state, createLinkBonusFloatText(state, catchResult.linkBonusDelta, item.x, item.y - 26));
       }
-      state.bursts.push({
+      pushBurst(state, {
         id: state.nextId++,
         x: item.x,
         y: item.y + itemRect.height / 2,
@@ -883,12 +893,15 @@ function createLinkBonusFloatText(state: GameState, bonusDelta: number, x: numbe
 }
 
 function updateTransientEffects(state: GameState, dtMs: number): void {
+  const budget = getEffectBudget(state.width, state.performanceTier);
   state.floatTexts = state.floatTexts
     .map((text) => ({ ...text, ageMs: text.ageMs + dtMs }))
-    .filter((text) => text.ageMs <= text.durationMs);
+    .filter((text) => text.ageMs <= text.durationMs)
+    .slice(-budget.floatTextCap);
   state.bursts = state.bursts
     .map((burst) => ({ ...burst, ageMs: burst.ageMs + dtMs }))
-    .filter((burst) => burst.ageMs <= burst.durationMs);
+    .filter((burst) => burst.ageMs <= burst.durationMs)
+    .slice(-budget.burstCap);
 }
 
 function getNormalItemDefinitions(): ItemDefinition[] {
@@ -964,7 +977,7 @@ function dissolveItem(state: GameState, item: FallingItem, kind: FloatText["kind
   item.dissolveAgeMs = 0;
   item.dissolveDurationMs = BAD_ITEM_DISSOLVE_MS;
   item.speed = 0;
-  state.bursts.push({
+  pushBurst(state, {
     id: state.nextId++,
     x: item.x,
     y: item.y + item.size / 2,
@@ -972,6 +985,22 @@ function dissolveItem(state: GameState, item: FallingItem, kind: FloatText["kind
     durationMs: BAD_ITEM_DISSOLVE_MS,
     kind,
   });
+}
+
+function pushFloatText(state: GameState, text: FloatText): void {
+  const max = getEffectBudget(state.width, state.performanceTier).floatTextCap;
+  state.floatTexts.push(text);
+  if (state.floatTexts.length > max) {
+    state.floatTexts.splice(0, state.floatTexts.length - max);
+  }
+}
+
+function pushBurst(state: GameState, burst: GameState["bursts"][number]): void {
+  const max = getEffectBudget(state.width, state.performanceTier).burstCap;
+  state.bursts.push(burst);
+  if (state.bursts.length > max) {
+    state.bursts.splice(0, state.bursts.length - max);
+  }
 }
 
 function getBuffLabel(buffType: BuffType): string {

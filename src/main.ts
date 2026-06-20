@@ -9,10 +9,12 @@ import {
   unlockCatalogAfterCompletedGame,
 } from "./game/catalog";
 import { GAME_DURATION_MS, ITEM_DEFINITIONS, LINK_LETTERS } from "./game/content";
+import { AdaptivePerformanceController, getInitialPerformanceTier } from "./game/performance";
 import { createResultPoster, selectPosterBackgroundKey } from "./game/poster";
 import { GameRenderer } from "./game/renderer";
 import { createResultViewModel } from "./game/resultView";
 import { getEndlessTitleForTime, getRandomBlessing, getTitleForScore } from "./game/results";
+import { createRulesViewModel, markRulesSeen, shouldShowRulesBeforeStart } from "./game/rules";
 import {
   readEndlessDifficultySelection,
   updateEndlessRecord,
@@ -30,6 +32,7 @@ import {
   updateGameState,
 } from "./game/simulation";
 import { loadVisualAssets } from "./game/assets";
+import { syncViewportHeightVariable } from "./game/viewport";
 import type { EndlessDifficultyId, GameEvent, GameMode, GameState, ResultData, VisualAssets } from "./game/types";
 
 type Screen = "loading" | "home" | "game" | "result" | "catalog";
@@ -61,6 +64,14 @@ class DuanwuGameApp {
   private readonly difficultyOptions = requireElement<HTMLElement>("difficulty-options");
   private readonly difficultyStartButton = requireElement<HTMLButtonElement>("difficulty-start-button");
   private readonly difficultyCancelButton = requireElement<HTMLButtonElement>("difficulty-cancel-button");
+  private readonly rulesButton = requireElement<HTMLButtonElement>("rules-button");
+  private readonly rulesModal = requireElement<HTMLElement>("rules-modal");
+  private readonly rulesModeOptions = requireElement<HTMLElement>("rules-mode-options");
+  private readonly rulesTitle = requireElement<HTMLElement>("rules-title");
+  private readonly rulesLead = requireElement<HTMLElement>("rules-lead");
+  private readonly rulesGroups = requireElement<HTMLElement>("rules-groups");
+  private readonly rulesPrimary = requireElement<HTMLButtonElement>("rules-primary");
+  private readonly rulesClose = requireElement<HTMLButtonElement>("rules-close");
   private readonly countdownPop = requireElement<HTMLElement>("countdown-pop");
   private readonly soundToggle = requireElement<HTMLButtonElement>("sound-toggle");
   private readonly resultEyebrow = requireElement<HTMLElement>("result-eyebrow");
@@ -88,7 +99,9 @@ class DuanwuGameApp {
   private readonly posterModal = requireElement<HTMLElement>("poster-modal");
   private readonly posterImage = requireElement<HTMLImageElement>("poster-image");
   private readonly posterDownload = requireElement<HTMLAnchorElement>("poster-download");
-  private readonly audio = new AudioManager();
+  private readonly initialPerformanceTier = getInitialPerformanceTier(window.innerWidth, navigator.userAgent);
+  private readonly audio = new AudioManager({ bgmEnabled: this.initialPerformanceTier !== "low" });
+  private readonly performanceController = new AdaptivePerformanceController(this.initialPerformanceTier);
 
   private assets: VisualAssets | null = null;
   private renderer: GameRenderer | null = null;
@@ -97,6 +110,7 @@ class DuanwuGameApp {
   private result: ResultData | null = null;
   private currentMode: GameMode = "timed";
   private lastFrameTime = 0;
+  private lastRenderTime = 0;
   private dragging = false;
   private countdownVoicePlayed = false;
   private posterUrl: string | null = null;
@@ -106,14 +120,16 @@ class DuanwuGameApp {
   private showCatalogUnlockTip = false;
   private selectedCatalogItemId = CATALOG_ITEMS[0].itemId;
   private currentEndlessDifficulty: EndlessDifficultyId = 1;
+  private rulesMode: GameMode = "timed";
+  private rulesStartAfterConfirm = false;
 
   async init(): Promise<void> {
     this.hasPlayedOnce = readHasPlayedOnce();
     this.currentEndlessDifficulty = readEndlessDifficultySelection();
     this.bindUi();
-    this.resize();
-    window.addEventListener("resize", () => this.resize());
-    window.addEventListener("orientationchange", () => window.setTimeout(() => this.resize(), 120));
+    this.syncViewport();
+    window.addEventListener("resize", () => this.syncViewport());
+    window.addEventListener("orientationchange", () => window.setTimeout(() => this.syncViewport(), 120));
     window.addEventListener("pointerdown", () => this.handleFirstGesture(), {
       once: true,
       capture: true,
@@ -134,8 +150,8 @@ class DuanwuGameApp {
   }
 
   private bindUi(): void {
-    requireElement<HTMLButtonElement>("timed-button").addEventListener("click", () => this.startGame("timed"));
-    requireElement<HTMLButtonElement>("endless-button").addEventListener("click", () => this.openEndlessDifficultyModal());
+    requireElement<HTMLButtonElement>("timed-button").addEventListener("click", () => this.requestStartMode("timed"));
+    requireElement<HTMLButtonElement>("endless-button").addEventListener("click", () => this.requestStartMode("endless"));
     this.difficultyStartButton.addEventListener("click", () => this.startGame("endless"));
     this.difficultyCancelButton.addEventListener("click", () => {
       this.audio.playSfx("uiClick");
@@ -162,8 +178,24 @@ class DuanwuGameApp {
       this.result = null;
       this.setScreen("home");
     });
-    this.challengeEndlessButton.addEventListener("click", () => this.openEndlessDifficultyModal());
+    this.challengeEndlessButton.addEventListener("click", () => this.requestStartMode("endless"));
     this.saveButton.addEventListener("click", () => this.savePoster());
+    this.rulesButton.addEventListener("click", () => this.openRulesModal(this.currentMode, false));
+    this.rulesPrimary.addEventListener("click", () => this.confirmRulesModal());
+    this.rulesClose.addEventListener("click", () => {
+      this.audio.playSfx("uiClick");
+      this.closeRulesModal();
+    });
+    this.rulesModal.addEventListener("click", (event) => {
+      if (event.target === this.rulesModal) this.closeRulesModal();
+    });
+    this.rulesModeOptions.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-rules-mode]");
+      if (!button) return;
+      this.rulesMode = button.dataset.rulesMode === "endless" ? "endless" : "timed";
+      this.audio.playSfx("uiClick");
+      this.renderRulesModal();
+    });
     requireElement<HTMLButtonElement>("poster-close").addEventListener("click", () => this.closePoster());
     this.posterModal.addEventListener("click", (event) => {
       if (event.target === this.posterModal) this.closePoster();
@@ -190,6 +222,22 @@ class DuanwuGameApp {
     }
   }
 
+  private requestStartMode(mode: GameMode): void {
+    if (shouldShowRulesBeforeStart()) {
+      this.openRulesModal(mode, true);
+      return;
+    }
+    this.startModeAfterRules(mode);
+  }
+
+  private startModeAfterRules(mode: GameMode): void {
+    if (mode === "timed") {
+      this.startGame("timed");
+    } else {
+      this.openEndlessDifficultyModal();
+    }
+  }
+
   private startGame(mode: GameMode): void {
     if (!this.assets || !this.renderer) return;
     this.currentMode = mode;
@@ -205,10 +253,13 @@ class DuanwuGameApp {
 
     const { width, height } = this.getStageSize();
     this.state = createGameState(width, height, mode, { endlessDifficulty: this.currentEndlessDifficulty });
+    this.state.performanceTier = this.performanceController.tier;
+    this.renderer.setPerformanceTier(this.performanceController.tier);
     this.countdownVoicePlayed = false;
     this.result = null;
     this.clearLinkEasterEgg();
     this.hideLinkBonusPop();
+    this.closeRulesModal();
     this.closeEndlessDifficultyModal();
     this.closePoster();
     this.setScreen("game");
@@ -283,6 +334,71 @@ class DuanwuGameApp {
     this.difficultyModal.hidden = false;
   }
 
+  private openRulesModal(mode: GameMode, startAfterConfirm: boolean): void {
+    this.audio.playSfx("uiClick");
+    this.rulesMode = mode;
+    this.rulesStartAfterConfirm = startAfterConfirm;
+    this.closeEndlessDifficultyModal();
+    this.renderRulesModal();
+    this.rulesModal.hidden = false;
+  }
+
+  private closeRulesModal(): void {
+    this.rulesModal.hidden = true;
+    this.rulesStartAfterConfirm = false;
+  }
+
+  private confirmRulesModal(): void {
+    this.audio.playSfx("uiClick");
+    markRulesSeen();
+    const mode = this.rulesMode;
+    const shouldStart = this.rulesStartAfterConfirm;
+    this.closeRulesModal();
+    if (shouldStart) {
+      this.startModeAfterRules(mode);
+    }
+  }
+
+  private renderRulesModal(): void {
+    const view = createRulesViewModel(this.rulesMode);
+    this.rulesTitle.textContent = view.title;
+    this.rulesLead.textContent = view.lead;
+    this.rulesPrimary.textContent = this.rulesStartAfterConfirm
+      ? view.mode === "timed" ? "开始接福" : "选择难度"
+      : "我知道了";
+
+    for (const button of this.rulesModeOptions.querySelectorAll<HTMLButtonElement>("[data-rules-mode]")) {
+      const selected = button.dataset.rulesMode === view.mode;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    }
+
+    this.rulesGroups.replaceChildren(
+      ...view.groups.map((group) => {
+        const section = document.createElement("section");
+        section.className = "rules-group";
+        const icons = document.createElement("div");
+        icons.className = "rules-icons";
+        for (const itemId of group.itemIds) {
+          const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === itemId);
+          if (!definition) continue;
+          const image = document.createElement("img");
+          image.src = definition.imageUrl;
+          image.alt = definition.label;
+          icons.append(image);
+        }
+        const copy = document.createElement("p");
+        const title = document.createElement("strong");
+        title.textContent = group.title;
+        const description = document.createElement("span");
+        description.textContent = group.description;
+        copy.append(title, description);
+        section.append(icons, copy);
+        return section;
+      }),
+    );
+  }
+
   private closeEndlessDifficultyModal(): void {
     this.difficultyModal.hidden = true;
   }
@@ -302,15 +418,25 @@ class DuanwuGameApp {
 
   private startLoop(): void {
     this.lastFrameTime = performance.now();
+    this.lastRenderTime = this.lastFrameTime;
     const tick = (now: number) => {
       const dt = Math.min(80, now - this.lastFrameTime);
       this.lastFrameTime = now;
+      this.performanceController.recordFrame(dt);
 
       if (this.screen === "game" && this.state && this.renderer) {
+        this.state.performanceTier = this.performanceController.tier;
+        this.renderer.setPerformanceTier(this.performanceController.tier);
         const events = updateGameState(this.state, dt);
         this.handleGameEvents(events);
-        this.renderer.draw(this.state);
-        this.updateHud();
+        if (
+          this.screen === "game" &&
+          now - this.lastRenderTime >= this.performanceController.frameIntervalMs - 1
+        ) {
+          this.renderer.draw(this.state);
+          this.updateHud();
+          this.lastRenderTime = now;
+        }
       }
 
       requestAnimationFrame(tick);
@@ -710,6 +836,11 @@ class DuanwuGameApp {
     if (this.state) {
       resizeGameState(this.state, width, height);
     }
+  }
+
+  private syncViewport(): void {
+    syncViewportHeightVariable();
+    this.resize();
   }
 
   private getStageSize(): { width: number; height: number } {

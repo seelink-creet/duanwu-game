@@ -6,23 +6,23 @@ export const GAME_DURATION_MS = 20_000;
 export const LINK_LETTERS = ["L", "I", "N", "K"] as const satisfies readonly LinkLetter[];
 
 export const BACKGROUND_URLS = {
-  home: new URL("../../assets/04_backgrounds/home_bg.png", import.meta.url).href,
-  game: new URL("../../assets/04_backgrounds/game_bg.png", import.meta.url).href,
-  result: new URL("../../assets/04_backgrounds/result_bg.png", import.meta.url).href,
+  home: new URL("../../assets_runtime/04_backgrounds/home_bg.webp", import.meta.url).href,
+  game: new URL("../../assets_runtime/04_backgrounds/game_bg.webp", import.meta.url).href,
+  result: new URL("../../assets_runtime/04_backgrounds/result_bg.webp", import.meta.url).href,
   resultVariants: {
-    result_bg_01: new URL("../../assets/04_backgrounds/result_bg_01.png", import.meta.url).href,
-    result_bg_02: new URL("../../assets/04_backgrounds/result_bg_02.png", import.meta.url).href,
-    result_bg_03: new URL("../../assets/04_backgrounds/result_bg_03.png", import.meta.url).href,
-    result_bg_04: new URL("../../assets/04_backgrounds/result_bg_04.png", import.meta.url).href,
+    result_bg_01: new URL("../../assets_runtime/04_backgrounds/result_bg_01.webp", import.meta.url).href,
+    result_bg_02: new URL("../../assets_runtime/04_backgrounds/result_bg_02.webp", import.meta.url).href,
+    result_bg_03: new URL("../../assets_runtime/04_backgrounds/result_bg_03.webp", import.meta.url).href,
+    result_bg_04: new URL("../../assets_runtime/04_backgrounds/result_bg_04.webp", import.meta.url).href,
   },
 } as const;
 
 export const BOAT_CONFIG = {
-  backImageUrl: new URL("../../assets/01_boat/dragon_back.png", import.meta.url).href,
-  frontImageUrl: new URL("../../assets/01_boat/dragon_front.png", import.meta.url).href,
-  shieldImageUrl: new URL("../../assets/01_boat/hudun.png", import.meta.url).href,
-  source: { x: 21, y: 158, w: 587, h: 314 } satisfies SourceRect,
-  shieldSource: { x: 0, y: 0, w: 314, h: 314 } satisfies SourceRect,
+  backImageUrl: new URL("../../assets_runtime/01_boat/dragon_back.png", import.meta.url).href,
+  frontImageUrl: new URL("../../assets_runtime/01_boat/dragon_front.png", import.meta.url).href,
+  shieldImageUrl: new URL("../../assets_runtime/01_boat/hudun.png", import.meta.url).href,
+  source: { x: 0, y: 0, w: 512, h: 274 } satisfies SourceRect,
+  shieldSource: { x: 0, y: 0, w: 298, h: 80 } satisfies SourceRect,
   widthRatio: 0.32,
   minWidth: 232,
   maxWidth: 320,
@@ -48,17 +48,17 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
     id: "white_zongzi_row",
     label: "白粽子划手",
     sheetImageUrl: new URL(
-      "../../assets/02_characters/white_zongzi_row/sprite-sheet/sheet.png",
+      "../../assets_runtime/02_characters/white_zongzi_row/sprite-sheet/sheet.png",
       import.meta.url,
     ).href,
     sheetJsonUrl: new URL(
-      "../../assets/02_characters/white_zongzi_row/sprite-sheet/sheet.json",
+      "../../assets_runtime/02_characters/white_zongzi_row/sprite-sheet/sheet.json",
       import.meta.url,
     ).href,
     fallbackFrameUrls: [
-      new URL("../../assets/02_characters/white_zongzi_row/frames/frame_001.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/white_zongzi_row/frames/frame_001.png", import.meta.url)
         .href,
-      new URL("../../assets/02_characters/white_zongzi_row/frames/frame_002.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/white_zongzi_row/frames/frame_002.png", import.meta.url)
         .href,
     ],
     anchorX: 0.605,
@@ -77,17 +77,17 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
     id: "green_zongzi_row",
     label: "绿粽子划手",
     sheetImageUrl: new URL(
-      "../../assets/02_characters/green_zongzi_row/sprite-sheet/sheet.png",
+      "../../assets_runtime/02_characters/green_zongzi_row/sprite-sheet/sheet.png",
       import.meta.url,
     ).href,
     sheetJsonUrl: new URL(
-      "../../assets/02_characters/green_zongzi_row/sprite-sheet/sheet.json",
+      "../../assets_runtime/02_characters/green_zongzi_row/sprite-sheet/sheet.json",
       import.meta.url,
     ).href,
     fallbackFrameUrls: [
-      new URL("../../assets/02_characters/green_zongzi_row/frames/frame_001.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/green_zongzi_row/frames/frame_001.png", import.meta.url)
         .href,
-      new URL("../../assets/02_characters/green_zongzi_row/frames/frame_002.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/green_zongzi_row/frames/frame_002.png", import.meta.url)
         .href,
     ],
     anchorX: 0.72,
@@ -106,17 +106,17 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
     id: "child_drummer",
     label: "小鼓手",
     sheetImageUrl: new URL(
-      "../../assets/02_characters/child_drummer/sprite-sheet/sheet.png",
+      "../../assets_runtime/02_characters/child_drummer/sprite-sheet/sheet.png",
       import.meta.url,
     ).href,
     sheetJsonUrl: new URL(
-      "../../assets/02_characters/child_drummer/sprite-sheet/sheet.json",
+      "../../assets_runtime/02_characters/child_drummer/sprite-sheet/sheet.json",
       import.meta.url,
     ).href,
     fallbackFrameUrls: [
-      new URL("../../assets/02_characters/child_drummer/frames/frame_001.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/child_drummer/frames/frame_001.png", import.meta.url)
         .href,
-      new URL("../../assets/02_characters/child_drummer/frames/frame_002.png", import.meta.url)
+      new URL("../../assets_runtime/02_characters/child_drummer/frames/frame_002.png", import.meta.url)
         .href,
     ],
     anchorX: 0.435,
@@ -140,8 +140,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 10,
     kind: "good",
     weight: 26,
-    imageUrl: new URL("../../assets/03_items/frames/item_zongzi.png", import.meta.url).href,
-    source: { x: 69, y: 69, w: 166, h: 154 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_zongzi.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 96, h: 89 },
   },
   {
     id: "mugwort",
@@ -149,8 +149,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 15,
     kind: "good",
     weight: 22,
-    imageUrl: new URL("../../assets/03_items/frames/item_mugwort.png", import.meta.url).href,
-    source: { x: 83, y: 42, w: 183, h: 209 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_mugwort.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 84, h: 96 },
   },
   {
     id: "sachet",
@@ -158,8 +158,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 20,
     kind: "good",
     weight: 18,
-    imageUrl: new URL("../../assets/03_items/frames/item_sachet.png", import.meta.url).href,
-    source: { x: 72, y: 57, w: 174, h: 195 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_sachet.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 86, h: 96 },
   },
   {
     id: "rope",
@@ -167,8 +167,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 25,
     kind: "good",
     weight: 16,
-    imageUrl: new URL("../../assets/03_items/frames/item_rope.png", import.meta.url).href,
-    source: { x: 63, y: 68, w: 178, h: 199 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_rope.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 86, h: 96 },
   },
   {
     id: "letter_l",
@@ -177,9 +177,9 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "L",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_l.png", import.meta.url)
+    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_l.png", import.meta.url)
       .href,
-    source: { x: 0, y: 0, w: 314, h: 314 },
+    source: { x: 0, y: 0, w: 104, h: 128 },
   },
   {
     id: "letter_i",
@@ -188,9 +188,9 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "I",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_i.png", import.meta.url)
+    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_i.png", import.meta.url)
       .href,
-    source: { x: 0, y: 0, w: 314, h: 314 },
+    source: { x: 0, y: 0, w: 87, h: 128 },
   },
   {
     id: "letter_n",
@@ -199,9 +199,9 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "N",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_n.png", import.meta.url)
+    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_n.png", import.meta.url)
       .href,
-    source: { x: 0, y: 0, w: 314, h: 314 },
+    source: { x: 0, y: 0, w: 128, h: 113 },
   },
   {
     id: "letter_k",
@@ -210,9 +210,9 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "K",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/frames/link_letters/item_letter_k.png", import.meta.url)
+    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_k.png", import.meta.url)
       .href,
-    source: { x: 0, y: 0, w: 314, h: 314 },
+    source: { x: 0, y: 0, w: 126, h: 128 },
   },
   {
     id: "buff_x2",
@@ -221,8 +221,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "x2",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/buff/buff_x2.png", import.meta.url).href,
-    source: { x: 51, y: 55, w: 213, h: 190 },
+    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_x2.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 128, h: 114 },
   },
   {
     id: "buff_x3",
@@ -231,8 +231,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "x3",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/buff/buff_x3.png", import.meta.url).href,
-    source: { x: 45, y: 46, w: 222, h: 217 },
+    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_x3.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 128, h: 125 },
   },
   {
     id: "buff_speed",
@@ -241,8 +241,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "speed",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/buff/buff_speed.png", import.meta.url).href,
-    source: { x: 55, y: 51, w: 212, h: 215 },
+    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_speed.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 126, h: 128 },
   },
   {
     id: "buff_hudun",
@@ -251,8 +251,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "shield",
     weight: 0,
-    imageUrl: new URL("../../assets/03_items/buff/buff_hudun.png", import.meta.url).href,
-    source: { x: 72, y: 48, w: 172, h: 216 },
+    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_hudun.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 102, h: 128 },
   },
   {
     id: "cloud",
@@ -260,8 +260,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: -10,
     kind: "bad",
     weight: 12,
-    imageUrl: new URL("../../assets/03_items/frames/item_cloud.png", import.meta.url).href,
-    source: { x: 50, y: 54, w: 233, h: 206 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_cloud.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 96, h: 85 },
   },
   {
     id: "bug",
@@ -269,8 +269,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: -15,
     kind: "bad",
     weight: 8,
-    imageUrl: new URL("../../assets/03_items/frames/item_bug.png", import.meta.url).href,
-    source: { x: 70, y: 74, w: 187, h: 166 },
+    imageUrl: new URL("../../assets_runtime/03_items/frames/item_bug.png", import.meta.url).href,
+    source: { x: 0, y: 0, w: 96, h: 85 },
   },
 ];
 
@@ -286,9 +286,9 @@ export const BLESSINGS = [
 
 export const AUDIO_MANIFEST = {
   bgm: {
-    home: new URL("../../assets/06_audio/bgm/home_bgm.mp3", import.meta.url).href,
+    home: new URL("../../assets/06_audio/bgm/home_bgm.m4a", import.meta.url).href,
     game: new URL("../../assets/06_audio/bgm/game_bgm.m4a", import.meta.url).href,
-    result: new URL("../../assets/06_audio/bgm/result_jingle.mp3", import.meta.url).href,
+    result: new URL("../../assets/06_audio/bgm/result_jingle.m4a", import.meta.url).href,
   },
   sfx: {
     uiClick: new URL("../../assets/06_audio/sfx/ui_click.wav", import.meta.url).href,

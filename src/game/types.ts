@@ -3,6 +3,7 @@ export type BuffType = "x2" | "x3" | "speed" | "shield";
 export type ItemKind = "good" | "bad" | "linkLetter" | "buff";
 export type GameMode = "timed" | "endless";
 export type EndlessDifficultyId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | "master";
+export type PerformanceTier = "high" | "medium" | "low";
 
 export interface SourceRect {
   x: number;
@@ -139,6 +140,7 @@ export interface GameState {
   scoreMultiplier: number;
   boatX: number;
   boatTargetX: number;
+  performanceTier: PerformanceTier;
   items: FallingItem[];
   floatTexts: FloatText[];
   bursts: BurstEffect[];

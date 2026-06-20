@@ -26,3 +26,15 @@ describe("catalog copy", () => {
     expect(html).toContain('id="catalog-screen"');
   });
 });
+
+describe("rules entry copy", () => {
+  it("keeps home rules lightweight and provides a reusable rules modal", () => {
+    const html = readFileSync("index.html", "utf8");
+
+    expect(html).toContain('id="rules-button"');
+    expect(html).toContain("玩法说明");
+    expect(html).toContain('id="rules-modal"');
+    expect(html).toContain('id="rules-groups"');
+    expect(html).not.toContain('class="rule-strip"');
+  });
+});

@@ -3,6 +3,10 @@ import { AUDIO_MANIFEST } from "./content";
 type BgmKey = keyof typeof AUDIO_MANIFEST.bgm;
 type SfxKey = keyof typeof AUDIO_MANIFEST.sfx;
 
+export interface AudioManagerOptions {
+  bgmEnabled?: boolean;
+}
+
 const BGM_VOLUME: Record<BgmKey, number> = {
   home: 0.35,
   game: 0.45,
@@ -15,21 +19,50 @@ const BGM_LOOP: Record<BgmKey, boolean> = {
   result: false,
 };
 
+const SFX_POOL_SIZE: Record<SfxKey, number> = {
+  catchGood01: 3,
+  catchGood02: 3,
+  catchBad: 2,
+  countdownTick: 1,
+  gameFinish: 1,
+  linkBonus: 1,
+  readyGo: 1,
+  start: 1,
+  uiClick: 2,
+};
+
+const SFX_COOLDOWN_MS: Record<SfxKey, number> = {
+  catchGood01: 55,
+  catchGood02: 55,
+  catchBad: 90,
+  countdownTick: 180,
+  gameFinish: 260,
+  linkBonus: 700,
+  readyGo: 120,
+  start: 120,
+  uiClick: 70,
+};
+
 export class AudioManager {
   private readonly bgm = createAudioMap(AUDIO_MANIFEST.bgm, BGM_LOOP);
-  private readonly sfx = createAudioMap(AUDIO_MANIFEST.sfx, false);
+  private readonly sfxPools = createAudioPools(AUDIO_MANIFEST.sfx, SFX_POOL_SIZE);
+  private readonly sfxPoolCursor = createPoolCursor(AUDIO_MANIFEST.sfx);
+  private readonly lastSfxAt = createLastSfxMap(AUDIO_MANIFEST.sfx);
+  private readonly resultVoiceUrls: readonly string[] = AUDIO_MANIFEST.voice.results;
+  private readonly resultVoicePool = new Map<string, HTMLAudioElement>();
   private readonly voices = {
     gameStart: new Audio(AUDIO_MANIFEST.voice.gameStart),
     countdown3s: new Audio(AUDIO_MANIFEST.voice.countdown3s),
-    results: AUDIO_MANIFEST.voice.results.map((url) => new Audio(url)),
   };
   private unlocked = false;
   private activeBgm: BgmKey | null = null;
   private currentVoice: HTMLAudioElement | null = null;
   private mutedInternal = readMutedPreference();
   private lastLinkBonusAt = -Infinity;
+  private readonly bgmEnabled: boolean;
 
-  constructor() {
+  constructor(options: AudioManagerOptions = {}) {
+    this.bgmEnabled = options.bgmEnabled ?? true;
     this.applyMuted();
   }
 
@@ -42,10 +75,9 @@ export class AudioManager {
     this.unlocked = true;
     const allAudio = [
       ...Object.values(this.bgm),
-      ...Object.values(this.sfx),
+      ...Object.values(this.sfxPools).flat(),
       this.voices.gameStart,
       this.voices.countdown3s,
-      ...this.voices.results,
     ];
     for (const audio of allAudio) {
       audio.preload = "auto";
@@ -66,14 +98,14 @@ export class AudioManager {
       for (const track of Object.values(this.bgm)) {
         track.pause();
       }
-    } else if (this.activeBgm) {
+    } else if (this.activeBgm && this.bgmEnabled) {
       void this.playBgm(this.activeBgm);
     }
   }
 
   async playBgm(track: BgmKey): Promise<void> {
     this.activeBgm = track;
-    if (this.mutedInternal || !this.unlocked) return;
+    if (!this.bgmEnabled || this.mutedInternal || !this.unlocked) return;
 
     for (const [key, audio] of Object.entries(this.bgm) as [BgmKey, HTMLAudioElement][]) {
       if (key !== track) {
@@ -116,8 +148,16 @@ export class AudioManager {
     options: { volume?: number; duckBgm?: boolean } = {},
   ): void {
     if (this.mutedInternal || !this.unlocked) return;
-    const source = this.sfx[key];
-    const audio = source.cloneNode(true) as HTMLAudioElement;
+    const now = performance.now();
+    if (now - this.lastSfxAt[key] < SFX_COOLDOWN_MS[key]) return;
+    this.lastSfxAt[key] = now;
+
+    const pool = this.sfxPools[key];
+    const cursor = this.sfxPoolCursor[key] % pool.length;
+    this.sfxPoolCursor[key] = (cursor + 1) % pool.length;
+    const audio = pool[cursor];
+    audio.pause();
+    audio.currentTime = 0;
     audio.muted = this.mutedInternal;
     audio.volume = options.volume ?? 0.75;
     if (options.duckBgm) {
@@ -143,9 +183,24 @@ export class AudioManager {
   }
 
   playRandomResultVoice(): void {
-    const voices = this.voices.results;
-    const voice = voices[Math.floor(Math.random() * voices.length) % voices.length];
+    if (this.resultVoiceUrls.length === 0) return;
+    const url = this.resultVoiceUrls[Math.floor(Math.random() * this.resultVoiceUrls.length) % this.resultVoiceUrls.length];
+    const voice = this.getResultVoice(url);
     this.playVoice(voice);
+  }
+
+  private getResultVoice(url: string): HTMLAudioElement {
+    const cached = this.resultVoicePool.get(url);
+    if (cached) return cached;
+
+    const audio = new Audio(url);
+    audio.preload = "auto";
+    audio.muted = this.mutedInternal;
+    this.resultVoicePool.set(url, audio);
+    if (this.unlocked) {
+      audio.load();
+    }
+    return audio;
   }
 
   private playVoice(audio: HTMLAudioElement): void {
@@ -169,17 +224,17 @@ export class AudioManager {
   }
 
   private duckBgm(ducked: boolean): void {
-    if (!this.activeBgm) return;
+    if (!this.activeBgm || !this.bgmEnabled) return;
     this.bgm[this.activeBgm].volume = ducked ? 0.25 : BGM_VOLUME[this.activeBgm];
   }
 
   private applyMuted(): void {
     const allAudio = [
       ...Object.values(this.bgm),
-      ...Object.values(this.sfx),
+      ...Object.values(this.sfxPools).flat(),
       this.voices.gameStart,
       this.voices.countdown3s,
-      ...this.voices.results,
+      ...this.resultVoicePool.values(),
     ];
     for (const audio of allAudio) {
       audio.muted = this.mutedInternal;
@@ -199,6 +254,32 @@ function createAudioMap<T extends Record<string, string>>(
       return [key, audio];
     }),
   ) as Record<keyof T, HTMLAudioElement>;
+}
+
+function createAudioPools<T extends Record<string, string>>(
+  urls: T,
+  sizes: Record<keyof T, number>,
+): Record<keyof T, HTMLAudioElement[]> {
+  return Object.fromEntries(
+    Object.entries(urls).map(([key, url]) => {
+      const poolSize = Math.max(1, sizes[key as keyof T] ?? 1);
+      const pool = Array.from({ length: poolSize }, () => {
+        const audio = new Audio(url);
+        audio.preload = "auto";
+        audio.loop = false;
+        return audio;
+      });
+      return [key, pool];
+    }),
+  ) as Record<keyof T, HTMLAudioElement[]>;
+}
+
+function createPoolCursor<T extends Record<string, string>>(urls: T): Record<keyof T, number> {
+  return Object.fromEntries(Object.keys(urls).map((key) => [key, 0])) as Record<keyof T, number>;
+}
+
+function createLastSfxMap<T extends Record<string, string>>(urls: T): Record<keyof T, number> {
+  return Object.fromEntries(Object.keys(urls).map((key) => [key, Number.NEGATIVE_INFINITY])) as Record<keyof T, number>;
 }
 
 function readMutedPreference(): boolean {

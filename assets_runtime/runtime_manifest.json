@@ -1,0 +1,134 @@
+{
+  "04_backgrounds/home_bg.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/game_bg.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/result_bg.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/result_bg_01.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/result_bg_02.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/result_bg_03.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "04_backgrounds/result_bg_04.webp": {
+    "width": 900,
+    "height": 1599
+  },
+  "01_boat/dragon_back.png": {
+    "width": 512,
+    "height": 274
+  },
+  "01_boat/dragon_front.png": {
+    "width": 512,
+    "height": 274
+  },
+  "01_boat/hudun.png": {
+    "width": 298,
+    "height": 80
+  },
+  "03_items/frames/item_zongzi.png": {
+    "width": 96,
+    "height": 89
+  },
+  "03_items/frames/item_mugwort.png": {
+    "width": 84,
+    "height": 96
+  },
+  "03_items/frames/item_sachet.png": {
+    "width": 86,
+    "height": 96
+  },
+  "03_items/frames/item_rope.png": {
+    "width": 86,
+    "height": 96
+  },
+  "03_items/frames/item_cloud.png": {
+    "width": 96,
+    "height": 85
+  },
+  "03_items/frames/item_bug.png": {
+    "width": 96,
+    "height": 85
+  },
+  "03_items/frames/link_letters/item_letter_l.png": {
+    "width": 104,
+    "height": 128
+  },
+  "03_items/frames/link_letters/item_letter_i.png": {
+    "width": 87,
+    "height": 128
+  },
+  "03_items/frames/link_letters/item_letter_n.png": {
+    "width": 128,
+    "height": 113
+  },
+  "03_items/frames/link_letters/item_letter_k.png": {
+    "width": 126,
+    "height": 128
+  },
+  "03_items/buff/buff_x2.png": {
+    "width": 128,
+    "height": 114
+  },
+  "03_items/buff/buff_x3.png": {
+    "width": 128,
+    "height": 125
+  },
+  "03_items/buff/buff_speed.png": {
+    "width": 126,
+    "height": 128
+  },
+  "03_items/buff/buff_hudun.png": {
+    "width": 102,
+    "height": 128
+  },
+  "02_characters/white_zongzi_row/frames/frame_001.png": {
+    "width": 151,
+    "height": 192
+  },
+  "02_characters/white_zongzi_row/frames/frame_002.png": {
+    "width": 151,
+    "height": 192
+  },
+  "02_characters/white_zongzi_row/sprite-sheet/sheet.png": {
+    "width": 302,
+    "height": 192
+  },
+  "02_characters/green_zongzi_row/frames/frame_001.png": {
+    "width": 178,
+    "height": 192
+  },
+  "02_characters/green_zongzi_row/frames/frame_002.png": {
+    "width": 178,
+    "height": 192
+  },
+  "02_characters/green_zongzi_row/sprite-sheet/sheet.png": {
+    "width": 356,
+    "height": 192
+  },
+  "02_characters/child_drummer/frames/frame_001.png": {
+    "width": 134,
+    "height": 192
+  },
+  "02_characters/child_drummer/frames/frame_002.png": {
+    "width": 134,
+    "height": 192
+  },
+  "02_characters/child_drummer/sprite-sheet/sheet.png": {
+    "width": 268,
+    "height": 192
+  }
+}

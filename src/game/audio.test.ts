@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AudioManager } from "./audio";
+import { AUDIO_MANIFEST } from "./content";
 
 class FakeAudio {
   static instances: FakeAudio[] = [];
@@ -35,10 +36,17 @@ describe("AudioManager bgm playback", () => {
   beforeEach(() => {
     FakeAudio.instances = [];
     vi.stubGlobal("Audio", FakeAudio);
+    vi.spyOn(performance, "now").mockReturnValue(1_000);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("uses the optimized m4a home and result BGM files", () => {
+    expect(AUDIO_MANIFEST.bgm.home).toContain("home_bgm.m4a");
+    expect(AUDIO_MANIFEST.bgm.result).toContain("result_jingle.m4a");
   });
 
   it("plays the result jingle once instead of looping it", async () => {
@@ -51,5 +59,64 @@ describe("AudioManager bgm playback", () => {
     expect(resultJingle).toBeDefined();
     expect(resultJingle?.play).toHaveBeenCalledTimes(1);
     expect(resultJingle?.loop).toBe(false);
+  });
+
+  it("does not create result voice audio nodes until a result voice is requested", async () => {
+    const audio = new AudioManager();
+
+    expect(FakeAudio.instances.some((instance) => instance.src.includes("voice_result"))).toBe(false);
+
+    await audio.unlock();
+
+    expect(FakeAudio.instances.some((instance) => instance.src.includes("voice_result"))).toBe(false);
+
+    audio.playRandomResultVoice();
+
+    expect(FakeAudio.instances.some((instance) => instance.src.includes("voice_result"))).toBe(true);
+  });
+
+  it("can disable BGM for mobile turbo mode while keeping SFX available", async () => {
+    const audio = new AudioManager({ bgmEnabled: false });
+
+    await audio.unlock();
+    await audio.playBgm("game");
+    vi.mocked(performance.now).mockReturnValue(3_000);
+    audio.playSfx("uiClick");
+
+    const gameBgm = FakeAudio.instances.find((instance) => instance.src.includes("game_bgm"));
+    const uiClickPlays = FakeAudio.instances
+      .filter((instance) => instance.src.includes("ui_click"))
+      .reduce((total, instance) => total + instance.play.mock.calls.length, 0);
+
+    expect(gameBgm?.play).not.toHaveBeenCalled();
+    expect(uiClickPlays).toBe(1);
+  });
+
+  it("reuses a bounded SFX pool instead of cloning a new audio node for every play", async () => {
+    const audio = new AudioManager();
+    await audio.unlock();
+    const instanceCountBeforePlay = FakeAudio.instances.length;
+
+    for (let index = 0; index < 10; index += 1) {
+      vi.mocked(performance.now).mockReturnValue(1_000 + index * 100);
+      audio.playSfx("catchGood01");
+    }
+
+    expect(FakeAudio.instances.length - instanceCountBeforePlay).toBeLessThanOrEqual(1);
+  });
+
+  it("throttles repeated SFX plays within the cooldown window", async () => {
+    const audio = new AudioManager();
+    await audio.unlock();
+
+    vi.mocked(performance.now).mockReturnValue(2_000);
+    audio.playSfx("catchBad");
+    vi.mocked(performance.now).mockReturnValue(2_020);
+    audio.playSfx("catchBad");
+
+    const catchBadPlays = FakeAudio.instances
+      .filter((instance) => instance.src.includes("catch_bad"))
+      .reduce((total, instance) => total + instance.play.mock.calls.length, 0);
+    expect(catchBadPlays).toBe(1);
   });
 });

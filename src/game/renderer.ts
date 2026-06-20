@@ -1,6 +1,15 @@
 import { BOAT_CONFIG, ITEM_DEFINITIONS } from "./content";
 import { getBoatMetrics, getCharacterCollisionRect, getItemDrawSize, getRectDrawSize } from "./layout";
-import type { CharacterRuntimeAsset, FallingItem, GameState, ImageRuntimeAsset, SpriteFrameAsset, VisualAssets } from "./types";
+import { getEffectBudget, getRenderDpr, type EffectBudget } from "./performance";
+import type {
+  CharacterRuntimeAsset,
+  FallingItem,
+  GameState,
+  ImageRuntimeAsset,
+  PerformanceTier,
+  SpriteFrameAsset,
+  VisualAssets,
+} from "./types";
 
 interface BoatLayerTransform {
   offsetX: number;
@@ -21,6 +30,9 @@ export class GameRenderer {
   private height = 0;
   private dpr = 1;
   private debugGuides = false;
+  private performanceTier: PerformanceTier = "high";
+  private backgroundCache: HTMLCanvasElement | null = null;
+  private backgroundCacheKey = "";
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -36,17 +48,54 @@ export class GameRenderer {
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    this.dpr = getRenderDpr(window.devicePixelRatio || 1, this.width, this.performanceTier);
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
     this.context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.context.imageSmoothingEnabled = false;
+    this.backgroundCache = null;
+    this.backgroundCacheKey = "";
   }
 
   setDebugGuides(enabled: boolean): void {
     this.debugGuides = enabled;
+  }
+
+  setPerformanceTier(tier: PerformanceTier): void {
+    if (this.performanceTier === tier) return;
+    this.performanceTier = tier;
+    if (this.width > 0 && this.height > 0) {
+      this.resize(this.width, this.height);
+    }
+  }
+
+  private drawGameBackground(ctx: CanvasRenderingContext2D): void {
+    const cache = this.getGameBackgroundCache();
+    ctx.drawImage(cache, 0, 0, this.width, this.height);
+  }
+
+  private getGameBackgroundCache(): HTMLCanvasElement {
+    const backgroundDpr = getBackgroundCacheDpr(this.dpr, this.performanceTier);
+    const key = `${this.width}x${this.height}@${backgroundDpr}`;
+    if (this.backgroundCache && this.backgroundCacheKey === key) {
+      return this.backgroundCache;
+    }
+
+    const cache = document.createElement("canvas");
+    cache.width = Math.max(1, Math.round(this.width * backgroundDpr));
+    cache.height = Math.max(1, Math.round(this.height * backgroundDpr));
+    const cacheContext = cache.getContext("2d");
+    if (!cacheContext) {
+      throw new Error("Canvas 2D context is not available for background cache.");
+    }
+    cacheContext.setTransform(backgroundDpr, 0, 0, backgroundDpr, 0, 0);
+    cacheContext.imageSmoothingEnabled = false;
+    drawCoverImage(cacheContext, this.assets.backgrounds.game, this.width, this.height);
+    this.backgroundCache = cache;
+    this.backgroundCacheKey = key;
+    return cache;
   }
 
   draw(state: GameState): void {
@@ -55,14 +104,15 @@ export class GameRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.imageSmoothingEnabled = false;
+    const effectBudget = getEffectBudget(this.width, state.performanceTier);
 
-    drawCoverImage(ctx, this.assets.backgrounds.game, this.width, this.height);
+    this.drawGameBackground(ctx);
     if ((state.mode === "endless" && state.linkBonusActive) || isFrenzyActive(state)) {
-      drawLinkBonusBackdrop(ctx, state, this.width, this.height);
+      drawLinkBonusBackdrop(ctx, state, this.width, this.height, effectBudget);
     }
-    this.drawFallingItems(state);
+    this.drawFallingItems(state, effectBudget);
     this.drawCatchBursts(state);
-    this.drawBoat(state);
+    this.drawBoat(state, effectBudget);
     this.drawFloatTexts(state);
     if (state.mode === "endless" && state.elapsedMs - state.linkBonusStartTime < 220) {
       drawLinkBonusFlash(ctx, state, this.width, this.height);
@@ -71,13 +121,13 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawFallingItems(state: GameState): void {
+  private drawFallingItems(state: GameState, effectBudget: EffectBudget): void {
     for (const item of state.items) {
       const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
       if (!definition) continue;
       const asset = this.assets.items[definition.id];
       if (!asset) continue;
-      drawItem(this.context, item, definition, asset, state.linkBonusActive || isFrenzyActive(state));
+      drawItem(this.context, item, definition, asset, state.linkBonusActive || isFrenzyActive(state), effectBudget);
     }
   }
 
@@ -101,7 +151,7 @@ export class GameRenderer {
     }
   }
 
-  private drawBoat(state: GameState): void {
+  private drawBoat(state: GameState, effectBudget: EffectBudget): void {
     const ctx = this.context;
     const boat = getBoatMetrics(state.width, state.height, state.boatX);
     const bonusScale = getLinkBonusBoatScale(state);
@@ -112,7 +162,7 @@ export class GameRenderer {
     const bob = Math.sin(state.elapsedMs / 360) * 3;
 
     if (state.speedBuffActive) {
-      drawSpeedTrail(ctx, state, boat.x, boat.y + bob, boat.width, boat.height);
+      drawSpeedTrail(ctx, state, boat.x, boat.y + bob, boat.width, boat.height, effectBudget.speedTrailCount);
     }
 
     ctx.save();
@@ -201,7 +251,11 @@ export class GameRenderer {
     boatWidth: number,
     boatHeight: number,
   ): void {
-    const frame = selectFrame(character.frames, elapsedMs, character.config.fps);
+    const frame = selectFrame(
+      character.frames,
+      getCharacterAnimationTime(elapsedMs, this.performanceTier),
+      character.config.fps,
+    );
     const drawSize = getRectDrawSize(frame.source, boatWidth * character.config.widthRatio);
     const x =
       boatX +
@@ -303,6 +357,18 @@ export class GameRenderer {
   }
 }
 
+function getBackgroundCacheDpr(dpr: number, tier: PerformanceTier): number {
+  if (tier === "low") return Math.min(dpr, 0.66);
+  if (tier === "medium") return Math.min(dpr, 0.85);
+  return dpr;
+}
+
+function getCharacterAnimationTime(elapsedMs: number, tier: PerformanceTier): number {
+  if (tier === "low") return 0;
+  if (tier === "medium") return Math.floor(elapsedMs / 240) * 240;
+  return elapsedMs;
+}
+
 function getBoatLayerRect(
   boatX: number,
   boatY: number,
@@ -326,12 +392,13 @@ function drawItem(
   definition: { kind: string; source: { x: number; y: number; w: number; h: number } },
   asset: ImageRuntimeAsset,
   linkBonusActive: boolean,
+  effectBudget: EffectBudget,
 ): void {
   const drawSize = getItemDrawSize(definition, item.size);
   const flash = Math.sin(item.ageMs / 90) > 0.82 ? 0.9 : 1;
 
   if (item.isDissolving) {
-    drawDissolvingItem(ctx, item, asset, drawSize.width, drawSize.height);
+    drawDissolvingItem(ctx, item, asset, drawSize.width, drawSize.height, effectBudget.dissolveSparkCount);
     return;
   }
 
@@ -340,17 +407,17 @@ function drawItem(
   ctx.rotate(item.rotation);
   ctx.globalAlpha = flash;
   if (linkBonusActive && definition.kind === "good") {
-    drawGoodItemBonusSparks(ctx, item.ageMs, drawSize.width, drawSize.height);
+    drawGoodItemBonusSparks(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.goodSparkCount);
   }
   if (definition.kind === "buff") {
-    drawBuffItemGlow(ctx, item.ageMs, drawSize.width, drawSize.height);
+    drawBuffItemGlow(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.buffSparkCount);
     ctx.shadowColor = "rgba(96, 214, 255, 0.72)";
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = Math.min(10, 4 + effectBudget.buffSparkCount);
   }
   if (definition.kind === "linkLetter") {
-    drawLinkLetterGlow(ctx, item.ageMs, drawSize.width, drawSize.height);
+    drawLinkLetterGlow(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.linkSparkCount);
     ctx.shadowColor = "rgba(255, 217, 106, 0.92)";
-    ctx.shadowBlur = 13;
+    ctx.shadowBlur = Math.min(13, 5 + effectBudget.linkSparkCount);
   }
   drawCropped(
     ctx,
@@ -370,6 +437,7 @@ function drawDissolvingItem(
   asset: ImageRuntimeAsset,
   width: number,
   height: number,
+  sparkCount: number,
 ): void {
   const duration = item.dissolveDurationMs ?? 250;
   const progress = Math.min(1, (item.dissolveAgeMs ?? 0) / duration);
@@ -388,7 +456,7 @@ function drawDissolvingItem(
     height * scale,
   );
   ctx.globalCompositeOperation = "lighter";
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < sparkCount; index += 1) {
     const angle = progress * Math.PI * 2 + index * 1.07;
     const distance = 9 + progress * 24 + index;
     ctx.globalAlpha = (1 - progress) * 0.85;
@@ -403,10 +471,11 @@ function drawGoodItemBonusSparks(
   ageMs: number,
   width: number,
   height: number,
+  sparkCount: number,
 ): void {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < sparkCount; index += 1) {
     const angle = ageMs / 300 + index * 1.6;
     const x = Math.cos(angle) * width * 0.44;
     const y = Math.sin(angle * 1.2) * height * 0.42;
@@ -422,6 +491,7 @@ function drawBuffItemGlow(
   ageMs: number,
   width: number,
   height: number,
+  sparkCount: number,
 ): void {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
@@ -432,7 +502,7 @@ function drawBuffItemGlow(
   ctx.beginPath();
   ctx.rect(-width * 0.42, -height * 0.42, width * 0.84, height * 0.84);
   ctx.stroke();
-  for (let index = 0; index < 5; index += 1) {
+  for (let index = 0; index < sparkCount; index += 1) {
     const angle = ageMs / 260 + index * 1.25;
     ctx.fillStyle = index % 2 === 0 ? "#fff2a6" : "#8fe8ff";
     ctx.fillRect(Math.cos(angle) * width * 0.48, Math.sin(angle) * height * 0.48, 3, 3);
@@ -447,12 +517,13 @@ function drawSpeedTrail(
   boatY: number,
   boatWidth: number,
   boatHeight: number,
+  trailCount: number,
 ): void {
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   ctx.strokeStyle = "rgba(218, 249, 255, 0.42)";
   ctx.lineWidth = 2;
-  for (let index = 0; index < 7; index += 1) {
+  for (let index = 0; index < trailCount; index += 1) {
     const y = boatY + boatHeight * (0.54 + index * 0.038);
     const length = boatWidth * (0.18 + (index % 3) * 0.04);
     const x = boatX + boatWidth * (0.24 + Math.sin(state.elapsedMs / 170 + index) * 0.05);
@@ -470,6 +541,7 @@ function drawLinkLetterGlow(
   ageMs: number,
   width: number,
   height: number,
+  sparkCount: number,
 ): void {
   const pulse = 0.55 + Math.sin(ageMs / 130) * 0.18;
   const radiusX = width * 0.42;
@@ -477,8 +549,8 @@ function drawLinkLetterGlow(
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  for (let index = 0; index < 7; index += 1) {
-    const angle = ageMs / 420 + index * ((Math.PI * 2) / 7);
+  for (let index = 0; index < sparkCount; index += 1) {
+    const angle = ageMs / 420 + index * ((Math.PI * 2) / Math.max(1, sparkCount));
     const x = Math.cos(angle) * radiusX;
     const y = Math.sin(angle * 1.13) * radiusY;
     const dotSize = 1.4 + ((index + Math.floor(ageMs / 160)) % 3) * 0.8;
@@ -510,6 +582,7 @@ function drawLinkBonusBackdrop(
   state: GameState,
   width: number,
   height: number,
+  effectBudget: EffectBudget,
 ): void {
   const pulse = 0.5 + Math.sin(state.elapsedMs / 220) * 0.18;
   ctx.save();
@@ -520,7 +593,7 @@ function drawLinkBonusBackdrop(
   ctx.globalAlpha = 0.28 + pulse * 0.12;
   ctx.fillStyle = "#ffe79a";
   const waterY = height * 0.64;
-  for (let index = 0; index < 7; index += 1) {
+  for (let index = 0; index < effectBudget.waterSparkCount; index += 1) {
     const x = ((state.elapsedMs / 18 + index * 67) % (width + 80)) - 40;
     const y = waterY + Math.sin(state.elapsedMs / 300 + index) * 28 + index * 15;
     ctx.fillRect(x, y, 26 + (index % 3) * 10, 3);

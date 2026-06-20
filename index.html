@@ -41,10 +41,9 @@
             <span>端午图鉴</span>
             <small>已解锁</small>
           </button>
-          <div class="rule-strip" aria-label="玩法说明">
-            <span>接粽子、艾草、香囊、五彩绳加福气</span>
-            <span>避开乌云和小病虫</span>
-          </div>
+          <button id="rules-button" class="rules-button" type="button">
+            玩法说明
+          </button>
         </div>
       </section>
 
@@ -106,6 +105,25 @@
               开始挑战
             </button>
           </div>
+        </div>
+      </div>
+
+      <div id="rules-modal" class="rules-modal" hidden>
+        <div class="rules-panel" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+          <button id="rules-close" class="icon-button rules-close" type="button" aria-label="关闭玩法说明">
+            ×
+          </button>
+          <p class="eyebrow">玩法说明</p>
+          <h2 id="rules-title">20秒接福玩法</h2>
+          <div id="rules-mode-options" class="rules-mode-options" aria-label="玩法模式">
+            <button type="button" data-rules-mode="timed">20秒</button>
+            <button type="button" data-rules-mode="endless">无尽</button>
+          </div>
+          <p id="rules-lead" class="rules-lead"></p>
+          <div id="rules-groups" class="rules-groups"></div>
+          <button id="rules-primary" class="primary-button" type="button">
+            我知道了
+          </button>
         </div>
       </div>
 
