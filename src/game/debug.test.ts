@@ -21,13 +21,13 @@ function setWindowLocation(search: string, hash: string): void {
 }
 
 describe("debug mode", () => {
-  it("is enabled by default for placement tuning", () => {
+  it("is disabled by default after placement tuning", () => {
     setWindowLocation("", "");
 
-    expect(isDebugMode()).toBe(true);
+    expect(isDebugMode()).toBe(false);
   });
 
-  it("keeps former query and hash entry points enabled", () => {
+  it("keeps former query and hash entry points disabled for release builds", () => {
     for (const location of [
       { search: "?debug=1", hash: "" },
       { search: "?debug", hash: "" },
@@ -35,7 +35,7 @@ describe("debug mode", () => {
     ]) {
       setWindowLocation(location.search, location.hash);
 
-      expect(isDebugMode()).toBe(true);
+      expect(isDebugMode()).toBe(false);
     }
   });
 });
