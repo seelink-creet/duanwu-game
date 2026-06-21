@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_URLS, BOAT_CONFIG, CHARACTER_CONFIGS, ITEM_DEFINITIONS } from "./content";
-import type { SheetJson } from "./types";
+import type { SheetJson, SourceRect } from "./types";
 
 describe("runtime image asset budget", () => {
   it("loads optimized runtime backgrounds within mobile decode limits", () => {
@@ -27,62 +27,81 @@ describe("runtime image asset budget", () => {
   });
 
   it("loads optimized runtime boat layers and shield", () => {
-    for (const url of [BOAT_CONFIG.backImageUrl, BOAT_CONFIG.frontImageUrl]) {
-      expect(url).toContain("assets_runtime/01_boat/");
-      const dimensions = readImageDimensions(url);
-      expect(dimensions.width).toBeLessThanOrEqual(512);
-      expect(BOAT_CONFIG.source).toEqual({ x: 0, y: 0, w: dimensions.width, h: dimensions.height });
-    }
+    const boatUrls = [BOAT_CONFIG.backImageUrl, BOAT_CONFIG.frontImageUrl, BOAT_CONFIG.shieldImageUrl];
+    expect(new Set(boatUrls).size).toBe(1);
+    expect(BOAT_CONFIG.backImageUrl).toContain("assets_runtime/01_boat/boat_atlas.png");
 
-    expect(BOAT_CONFIG.shieldImageUrl).toContain("assets_runtime/01_boat/");
-    const shieldDimensions = readImageDimensions(BOAT_CONFIG.shieldImageUrl);
-    expect(shieldDimensions.width).toBeLessThanOrEqual(512);
+    const boatAtlasDimensions = readImageDimensions(BOAT_CONFIG.backImageUrl);
+    expect(boatAtlasDimensions.width).toBeLessThanOrEqual(320);
+    expect(boatAtlasDimensions.height).toBeLessThanOrEqual(64);
+    expect(readBoatSource("backSource")).toMatchObject({ w: 100 });
+    expect(readBoatSource("frontSource")).toMatchObject({ w: 100 });
     expect(BOAT_CONFIG.shieldSource).toEqual({
-      x: 0,
-      y: 0,
-      w: shieldDimensions.width,
-      h: shieldDimensions.height,
+      x: expect.any(Number),
+      y: expect.any(Number),
+      w: 100,
+      h: 27,
     });
+    for (const source of [readBoatSource("backSource"), readBoatSource("frontSource"), BOAT_CONFIG.shieldSource]) {
+      expect(source.x + source.w).toBeLessThanOrEqual(boatAtlasDimensions.width);
+      expect(source.y + source.h).toBeLessThanOrEqual(boatAtlasDimensions.height);
+    }
   });
 
-  it("loads optimized runtime falling items with tight source rects", () => {
+  it("loads all falling item art from a single 32px runtime atlas", () => {
+    const atlasUrls = new Set(ITEM_DEFINITIONS.map((definition) => definition.imageUrl));
+    expect(atlasUrls.size).toBe(1);
+    const [atlasUrl] = [...atlasUrls];
+    expect(atlasUrl).toContain("assets_runtime/03_items/items_atlas.png");
+    const atlasDimensions = readImageDimensions(atlasUrl);
+    expect(atlasDimensions.width).toBeLessThanOrEqual(160);
+    expect(atlasDimensions.height).toBeLessThanOrEqual(160);
+
     for (const definition of ITEM_DEFINITIONS) {
-      expect(definition.imageUrl).toContain("assets_runtime/03_items/");
-      const dimensions = readImageDimensions(definition.imageUrl);
-      const maxSize = definition.kind === "buff"
-        ? 128
-        : definition.kind === "linkLetter"
-          ? 128
-          : 96;
-      expect(dimensions.width).toBeLessThanOrEqual(maxSize);
-      expect(dimensions.height).toBeLessThanOrEqual(maxSize);
-      expect(definition.source).toEqual({ x: 0, y: 0, w: dimensions.width, h: dimensions.height });
+      expect(definition.source.w).toBeLessThanOrEqual(32);
+      expect(definition.source.h).toBeLessThanOrEqual(32);
+      expect(definition.source.x).toBeGreaterThanOrEqual(0);
+      expect(definition.source.y).toBeGreaterThanOrEqual(0);
+      expect(definition.source.x + definition.source.w).toBeLessThanOrEqual(atlasDimensions.width);
+      expect(definition.source.y + definition.source.h).toBeLessThanOrEqual(atlasDimensions.height);
     }
   });
 
   it("loads optimized runtime character frames and sheets", () => {
+    const characterAtlasUrls = new Set(CHARACTER_CONFIGS.map((config) => config.sheetImageUrl));
+    expect(characterAtlasUrls.size).toBe(1);
+    const [characterAtlasUrl] = [...characterAtlasUrls];
+    expect(characterAtlasUrl).toContain("assets_runtime/02_characters/characters_atlas.png");
+    const characterAtlasDimensions = readImageDimensions(characterAtlasUrl);
+    expect(characterAtlasDimensions.width).toBeLessThanOrEqual(128);
+    expect(characterAtlasDimensions.height).toBeLessThanOrEqual(192);
+
     for (const config of CHARACTER_CONFIGS) {
       expect(config.sheetImageUrl).toContain("assets_runtime/02_characters/");
       expect(config.sheetJsonUrl).toContain("assets_runtime/02_characters/");
       const sheet = JSON.parse(readFileSync(fileURLToPath(config.sheetJsonUrl), "utf8")) as SheetJson;
-      const sheetDimensions = readImageDimensions(config.sheetImageUrl);
-      expect(sheetDimensions.width).toBeLessThanOrEqual(384);
-      expect(sheetDimensions.height).toBeLessThanOrEqual(192);
 
       for (const frame of sheet.frames) {
-        expect(frame.frame.w).toBeLessThanOrEqual(192);
-        expect(frame.frame.h).toBeLessThanOrEqual(192);
+        expect(frame.frame.w).toBe(64);
+        expect(frame.frame.h).toBe(64);
+        expect(frame.frame.x + frame.frame.w).toBeLessThanOrEqual(characterAtlasDimensions.width);
+        expect(frame.frame.y + frame.frame.h).toBeLessThanOrEqual(characterAtlasDimensions.height);
       }
 
       for (const url of config.fallbackFrameUrls) {
         expect(url).toContain("assets_runtime/02_characters/");
         const dimensions = readImageDimensions(url);
-        expect(dimensions.width).toBeLessThanOrEqual(192);
-        expect(dimensions.height).toBeLessThanOrEqual(192);
+        expect(dimensions.width).toBeLessThanOrEqual(64);
+        expect(dimensions.height).toBeLessThanOrEqual(64);
       }
     }
   });
 });
+
+function readBoatSource(key: "backSource" | "frontSource"): SourceRect {
+  const boatConfig = BOAT_CONFIG as typeof BOAT_CONFIG & Partial<Record<"backSource" | "frontSource", SourceRect>>;
+  return boatConfig[key] ?? BOAT_CONFIG.source;
+}
 
 interface ImageDimensions {
   width: number;

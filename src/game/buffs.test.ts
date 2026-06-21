@@ -17,11 +17,15 @@ describe("buff resources", () => {
     expect(definitions.get("buff_x3")).toMatchObject({ kind: "buff", buffType: "x3" });
     expect(definitions.get("buff_speed")).toMatchObject({ kind: "buff", buffType: "speed" });
     expect(definitions.get("buff_hudun")).toMatchObject({ kind: "buff", buffType: "shield" });
-    expect(definitions.get("buff_x2")?.source).toEqual({ x: 0, y: 0, w: 128, h: 114 });
-    expect(definitions.get("buff_x3")?.source).toEqual({ x: 0, y: 0, w: 128, h: 125 });
-    expect(definitions.get("buff_speed")?.source).toEqual({ x: 0, y: 0, w: 126, h: 128 });
-    expect(definitions.get("buff_hudun")?.source).toEqual({ x: 0, y: 0, w: 102, h: 128 });
-    expect((BOAT_CONFIG as { shieldImageUrl?: string }).shieldImageUrl).toContain("hudun.png");
+    expect(definitions.get("buff_x2")?.source.w).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_x2")?.source.h).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_x3")?.source.w).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_x3")?.source.h).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_speed")?.source.w).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_speed")?.source.h).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_hudun")?.source.w).toBeLessThanOrEqual(32);
+    expect(definitions.get("buff_hudun")?.source.h).toBeLessThanOrEqual(32);
+    expect((BOAT_CONFIG as { shieldImageUrl?: string }).shieldImageUrl).toContain("boat_atlas.png");
     expect(Object.keys((BACKGROUND_URLS as { resultVariants?: Record<string, string> }).resultVariants ?? {}))
       .toEqual(["result_bg_01", "result_bg_02", "result_bg_03", "result_bg_04"]);
   });

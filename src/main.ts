@@ -8,13 +8,14 @@ import {
   readHasPlayedOnce,
   unlockCatalogAfterCompletedGame,
 } from "./game/catalog";
-import { GAME_DURATION_MS, ITEM_DEFINITIONS, LINK_LETTERS } from "./game/content";
+import { GAME_DURATION_MS, ITEM_DEFINITIONS, LINK_LETTERS, getItemIconUrl } from "./game/content";
 import { AdaptivePerformanceController, getInitialPerformanceTier } from "./game/performance";
 import { createResultPoster, selectPosterBackgroundKey } from "./game/poster";
 import { GameRenderer } from "./game/renderer";
 import { createResultViewModel } from "./game/resultView";
 import { getEndlessTitleForTime, getRandomBlessing, getTitleForScore } from "./game/results";
 import { createRulesViewModel, markRulesSeen, shouldShowRulesBeforeStart } from "./game/rules";
+import { isDebugMode } from "./game/debug";
 import {
   readEndlessDifficultySelection,
   updateEndlessRecord,
@@ -138,7 +139,7 @@ class DuanwuGameApp {
     try {
       this.assets = await loadVisualAssets();
       this.renderer = new GameRenderer(this.canvas, this.assets);
-      this.renderer.setDebugGuides(false);
+      this.renderer.setDebugGuides(isDebugMode());
       this.resize();
       this.renderCatalog();
       this.setScreen("home");
@@ -383,7 +384,7 @@ class DuanwuGameApp {
           const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === itemId);
           if (!definition) continue;
           const image = document.createElement("img");
-          image.src = definition.imageUrl;
+          image.src = getItemIconUrl(definition.id);
           image.alt = definition.label;
           icons.append(image);
         }
@@ -760,7 +761,7 @@ class DuanwuGameApp {
         this.renderCatalog();
       });
       const image = document.createElement("img");
-      image.src = definition?.imageUrl ?? "";
+      image.src = definition ? getItemIconUrl(definition.id) : "";
       image.alt = "";
       const label = document.createElement("span");
       label.textContent = item.name;
@@ -770,7 +771,7 @@ class DuanwuGameApp {
 
     this.catalogList.replaceChildren(...buttons);
     const selectedDefinition = ITEM_DEFINITIONS.find((item) => item.id === selected.itemId);
-    this.catalogDetailImage.src = selectedDefinition?.imageUrl ?? "";
+    this.catalogDetailImage.src = selectedDefinition ? getItemIconUrl(selectedDefinition.id) : "";
     this.catalogDetailImage.alt = selected.name;
     this.catalogDetailName.textContent = selected.name;
     this.catalogDetailDescription.textContent = selected.description;
@@ -816,7 +817,7 @@ class DuanwuGameApp {
     for (let index = 0; index < 34; index += 1) {
       const definition = rainDefinitions[index % rainDefinitions.length];
       const image = document.createElement("img");
-      image.src = definition.imageUrl;
+      image.src = getItemIconUrl(definition.id);
       image.alt = "";
       image.style.setProperty("--x", String(3 + Math.random() * 94));
       image.style.setProperty("--size", `${34 + Math.random() * 28}px`);

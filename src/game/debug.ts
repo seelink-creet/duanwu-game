@@ -1,3 +1,3 @@
 export function isDebugMode(): boolean {
-  return false;
+  return true;
 }

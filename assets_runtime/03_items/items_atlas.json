@@ -1,0 +1,192 @@
+{
+  "image": "items_atlas.png",
+  "cellSize": 32,
+  "columns": 4,
+  "rows": 4,
+  "width": 128,
+  "height": 128,
+  "items": {
+    "zongzi": {
+      "source": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 30
+      },
+      "sourcePath": "frames/item_zongzi.png"
+    },
+    "mugwort": {
+      "source": {
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 28,
+        "height": 32
+      },
+      "sourcePath": "frames/item_mugwort.png"
+    },
+    "sachet": {
+      "source": {
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 29,
+        "height": 32
+      },
+      "sourcePath": "frames/item_sachet.png"
+    },
+    "rope": {
+      "source": {
+        "x": 96,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 29,
+        "height": 32
+      },
+      "sourcePath": "frames/item_rope.png"
+    },
+    "cloud": {
+      "source": {
+        "x": 0,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 28
+      },
+      "sourcePath": "frames/item_cloud.png"
+    },
+    "bug": {
+      "source": {
+        "x": 32,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 28
+      },
+      "sourcePath": "frames/item_bug.png"
+    },
+    "letter_l": {
+      "source": {
+        "x": 64,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 26,
+        "height": 32
+      },
+      "sourcePath": "frames/link_letters/item_letter_l.png"
+    },
+    "letter_i": {
+      "source": {
+        "x": 96,
+        "y": 32,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 22,
+        "height": 32
+      },
+      "sourcePath": "frames/link_letters/item_letter_i.png"
+    },
+    "letter_n": {
+      "source": {
+        "x": 0,
+        "y": 64,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 28
+      },
+      "sourcePath": "frames/link_letters/item_letter_n.png"
+    },
+    "letter_k": {
+      "source": {
+        "x": 32,
+        "y": 64,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 32
+      },
+      "sourcePath": "frames/link_letters/item_letter_k.png"
+    },
+    "buff_x2": {
+      "source": {
+        "x": 64,
+        "y": 64,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 29
+      },
+      "sourcePath": "buff/buff_x2.png"
+    },
+    "buff_x3": {
+      "source": {
+        "x": 96,
+        "y": 64,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 31
+      },
+      "sourcePath": "buff/buff_x3.png"
+    },
+    "buff_speed": {
+      "source": {
+        "x": 0,
+        "y": 96,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 32,
+        "height": 32
+      },
+      "sourcePath": "buff/buff_speed.png"
+    },
+    "buff_hudun": {
+      "source": {
+        "x": 32,
+        "y": 96,
+        "w": 32,
+        "h": 32
+      },
+      "visible": {
+        "width": 25,
+        "height": 32
+      },
+      "sourcePath": "buff/buff_hudun.png"
+    }
+  }
+}

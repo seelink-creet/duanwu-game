@@ -1,9 +1,53 @@
 import type { CharacterConfig, ItemDefinition, LinkLetter, SourceRect } from "./types";
+import boatAtlas from "../../assets_runtime/01_boat/boat_atlas.json";
+import itemAtlas from "../../assets_runtime/03_items/items_atlas.json";
 
 export const DESIGN_WIDTH = 390;
 export const DESIGN_HEIGHT = 844;
 export const GAME_DURATION_MS = 20_000;
 export const LINK_LETTERS = ["L", "I", "N", "K"] as const satisfies readonly LinkLetter[];
+
+const ITEM_ATLAS_URL = new URL("../../assets_runtime/03_items/items_atlas.png", import.meta.url).href;
+const BOAT_ATLAS_URL = new URL("../../assets_runtime/01_boat/boat_atlas.png", import.meta.url).href;
+const CHARACTER_ATLAS_URL = new URL("../../assets_runtime/02_characters/characters_atlas.png", import.meta.url)
+  .href;
+type BoatAtlasLayer = keyof typeof boatAtlas.layers;
+type ItemAtlasId = keyof typeof itemAtlas.items;
+
+function getBoatAtlasSource(layer: BoatAtlasLayer): SourceRect {
+  const source = boatAtlas.layers[layer];
+  return { x: source.x, y: source.y, w: source.w, h: source.h };
+}
+
+function getItemAtlasSource(id: ItemAtlasId): SourceRect {
+  const source = itemAtlas.items[id].source;
+  return { x: source.x, y: source.y, w: source.w, h: source.h };
+}
+
+const ITEM_ICON_URLS: Record<string, string> = {
+  zongzi: new URL("../../assets_runtime/03_items/frames/item_zongzi.png", import.meta.url).href,
+  mugwort: new URL("../../assets_runtime/03_items/frames/item_mugwort.png", import.meta.url).href,
+  sachet: new URL("../../assets_runtime/03_items/frames/item_sachet.png", import.meta.url).href,
+  rope: new URL("../../assets_runtime/03_items/frames/item_rope.png", import.meta.url).href,
+  cloud: new URL("../../assets_runtime/03_items/frames/item_cloud.png", import.meta.url).href,
+  bug: new URL("../../assets_runtime/03_items/frames/item_bug.png", import.meta.url).href,
+  letter_l: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_l.png", import.meta.url)
+    .href,
+  letter_i: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_i.png", import.meta.url)
+    .href,
+  letter_n: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_n.png", import.meta.url)
+    .href,
+  letter_k: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_k.png", import.meta.url)
+    .href,
+  buff_x2: new URL("../../assets_runtime/03_items/buff/buff_x2.png", import.meta.url).href,
+  buff_x3: new URL("../../assets_runtime/03_items/buff/buff_x3.png", import.meta.url).href,
+  buff_speed: new URL("../../assets_runtime/03_items/buff/buff_speed.png", import.meta.url).href,
+  buff_hudun: new URL("../../assets_runtime/03_items/buff/buff_hudun.png", import.meta.url).href,
+};
+
+export function getItemIconUrl(itemId: string): string {
+  return ITEM_ICON_URLS[itemId] ?? ITEM_ATLAS_URL;
+}
 
 export const BACKGROUND_URLS = {
   home: new URL("../../assets_runtime/04_backgrounds/home_bg.webp", import.meta.url).href,
@@ -18,11 +62,13 @@ export const BACKGROUND_URLS = {
 } as const;
 
 export const BOAT_CONFIG = {
-  backImageUrl: new URL("../../assets_runtime/01_boat/dragon_back.png", import.meta.url).href,
-  frontImageUrl: new URL("../../assets_runtime/01_boat/dragon_front.png", import.meta.url).href,
-  shieldImageUrl: new URL("../../assets_runtime/01_boat/hudun.png", import.meta.url).href,
-  source: { x: 0, y: 0, w: 512, h: 274 } satisfies SourceRect,
-  shieldSource: { x: 0, y: 0, w: 298, h: 80 } satisfies SourceRect,
+  backImageUrl: BOAT_ATLAS_URL,
+  frontImageUrl: BOAT_ATLAS_URL,
+  shieldImageUrl: BOAT_ATLAS_URL,
+  source: getBoatAtlasSource("back"),
+  backSource: getBoatAtlasSource("back"),
+  frontSource: getBoatAtlasSource("front"),
+  shieldSource: getBoatAtlasSource("shield"),
   widthRatio: 0.32,
   minWidth: 232,
   maxWidth: 320,
@@ -47,10 +93,7 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
   {
     id: "white_zongzi_row",
     label: "白粽子划手",
-    sheetImageUrl: new URL(
-      "../../assets_runtime/02_characters/white_zongzi_row/sprite-sheet/sheet.png",
-      import.meta.url,
-    ).href,
+    sheetImageUrl: CHARACTER_ATLAS_URL,
     sheetJsonUrl: new URL(
       "../../assets_runtime/02_characters/white_zongzi_row/sprite-sheet/sheet.json",
       import.meta.url,
@@ -76,10 +119,7 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
   {
     id: "green_zongzi_row",
     label: "绿粽子划手",
-    sheetImageUrl: new URL(
-      "../../assets_runtime/02_characters/green_zongzi_row/sprite-sheet/sheet.png",
-      import.meta.url,
-    ).href,
+    sheetImageUrl: CHARACTER_ATLAS_URL,
     sheetJsonUrl: new URL(
       "../../assets_runtime/02_characters/green_zongzi_row/sprite-sheet/sheet.json",
       import.meta.url,
@@ -105,10 +145,7 @@ export const CHARACTER_CONFIGS: CharacterConfig[] = [
   {
     id: "child_drummer",
     label: "小鼓手",
-    sheetImageUrl: new URL(
-      "../../assets_runtime/02_characters/child_drummer/sprite-sheet/sheet.png",
-      import.meta.url,
-    ).href,
+    sheetImageUrl: CHARACTER_ATLAS_URL,
     sheetJsonUrl: new URL(
       "../../assets_runtime/02_characters/child_drummer/sprite-sheet/sheet.json",
       import.meta.url,
@@ -140,8 +177,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 10,
     kind: "good",
     weight: 26,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_zongzi.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 96, h: 89 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("zongzi"),
   },
   {
     id: "mugwort",
@@ -149,8 +186,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 15,
     kind: "good",
     weight: 22,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_mugwort.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 84, h: 96 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("mugwort"),
   },
   {
     id: "sachet",
@@ -158,8 +195,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 20,
     kind: "good",
     weight: 18,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_sachet.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 86, h: 96 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("sachet"),
   },
   {
     id: "rope",
@@ -167,8 +204,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: 25,
     kind: "good",
     weight: 16,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_rope.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 86, h: 96 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("rope"),
   },
   {
     id: "letter_l",
@@ -177,9 +214,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "L",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_l.png", import.meta.url)
-      .href,
-    source: { x: 0, y: 0, w: 104, h: 128 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("letter_l"),
   },
   {
     id: "letter_i",
@@ -188,9 +224,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "I",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_i.png", import.meta.url)
-      .href,
-    source: { x: 0, y: 0, w: 87, h: 128 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("letter_i"),
   },
   {
     id: "letter_n",
@@ -199,9 +234,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "N",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_n.png", import.meta.url)
-      .href,
-    source: { x: 0, y: 0, w: 128, h: 113 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("letter_n"),
   },
   {
     id: "letter_k",
@@ -210,9 +244,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "linkLetter",
     linkLetter: "K",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/link_letters/item_letter_k.png", import.meta.url)
-      .href,
-    source: { x: 0, y: 0, w: 126, h: 128 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("letter_k"),
   },
   {
     id: "buff_x2",
@@ -221,8 +254,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "x2",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_x2.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 128, h: 114 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("buff_x2"),
   },
   {
     id: "buff_x3",
@@ -231,8 +264,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "x3",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_x3.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 128, h: 125 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("buff_x3"),
   },
   {
     id: "buff_speed",
@@ -241,8 +274,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "speed",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_speed.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 126, h: 128 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("buff_speed"),
   },
   {
     id: "buff_hudun",
@@ -251,8 +284,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     kind: "buff",
     buffType: "shield",
     weight: 0,
-    imageUrl: new URL("../../assets_runtime/03_items/buff/buff_hudun.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 102, h: 128 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("buff_hudun"),
   },
   {
     id: "cloud",
@@ -260,8 +293,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: -10,
     kind: "bad",
     weight: 12,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_cloud.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 96, h: 85 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("cloud"),
   },
   {
     id: "bug",
@@ -269,8 +302,8 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     points: -15,
     kind: "bad",
     weight: 8,
-    imageUrl: new URL("../../assets_runtime/03_items/frames/item_bug.png", import.meta.url).href,
-    source: { x: 0, y: 0, w: 96, h: 85 },
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("bug"),
   },
 ];
 

@@ -26,22 +26,35 @@ class RuntimeImage:
     output: str = "png"
 
 
-ITEMS: dict[str, tuple[str, int]] = {
-    "frames/item_zongzi.png": ("frames/item_zongzi.png", 96),
-    "frames/item_mugwort.png": ("frames/item_mugwort.png", 96),
-    "frames/item_sachet.png": ("frames/item_sachet.png", 96),
-    "frames/item_rope.png": ("frames/item_rope.png", 96),
-    "frames/item_cloud.png": ("frames/item_cloud.png", 96),
-    "frames/item_bug.png": ("frames/item_bug.png", 96),
-    "frames/link_letters/item_letter_l.png": ("frames/link_letters/item_letter_l.png", 128),
-    "frames/link_letters/item_letter_i.png": ("frames/link_letters/item_letter_i.png", 128),
-    "frames/link_letters/item_letter_n.png": ("frames/link_letters/item_letter_n.png", 128),
-    "frames/link_letters/item_letter_k.png": ("frames/link_letters/item_letter_k.png", 128),
-    "buff/buff_x2.png": ("buff/buff_x2.png", 128),
-    "buff/buff_x3.png": ("buff/buff_x3.png", 128),
-    "buff/buff_speed.png": ("buff/buff_speed.png", 128),
-    "buff/buff_hudun.png": ("buff/buff_hudun.png", 128),
-}
+@dataclass(frozen=True)
+class AtlasItem:
+    id: str
+    source_rel: str
+
+
+ITEM_CELL_SIZE = 32
+ITEM_ATLAS_COLUMNS = 4
+CHARACTER_FRAME_SIZE = 64
+BOAT_RUNTIME_WIDTH = 100
+SHIELD_RUNTIME_WIDTH = 100
+
+
+ITEMS: tuple[AtlasItem, ...] = (
+    AtlasItem("zongzi", "frames/item_zongzi.png"),
+    AtlasItem("mugwort", "frames/item_mugwort.png"),
+    AtlasItem("sachet", "frames/item_sachet.png"),
+    AtlasItem("rope", "frames/item_rope.png"),
+    AtlasItem("cloud", "frames/item_cloud.png"),
+    AtlasItem("bug", "frames/item_bug.png"),
+    AtlasItem("letter_l", "frames/link_letters/item_letter_l.png"),
+    AtlasItem("letter_i", "frames/link_letters/item_letter_i.png"),
+    AtlasItem("letter_n", "frames/link_letters/item_letter_n.png"),
+    AtlasItem("letter_k", "frames/link_letters/item_letter_k.png"),
+    AtlasItem("buff_x2", "buff/buff_x2.png"),
+    AtlasItem("buff_x3", "buff/buff_x3.png"),
+    AtlasItem("buff_speed", "buff/buff_speed.png"),
+    AtlasItem("buff_hudun", "buff/buff_hudun.png"),
+)
 
 CHARACTERS = ["white_zongzi_row", "green_zongzi_row", "child_drummer"]
 BACKGROUND_NAMES = [
@@ -66,101 +79,186 @@ def main() -> None:
         save_webp(image, target)
         manifest[f"04_backgrounds/{name}.webp"] = dimensions(image)
 
-    boat_crop = (21, 158, 608, 472)
-    for name in ["dragon_back", "dragon_front"]:
-        image = load_rgba(ASSETS / "01_boat" / f"{name}.png").crop(boat_crop)
-        image = resize_to_fit(image, 512, None)
-        target = RUNTIME / "01_boat" / f"{name}.png"
-        save_png(image, target)
-        manifest[f"01_boat/{name}.png"] = dimensions(image)
+    manifest.update(optimize_boat_atlas())
 
-    shield = trim_transparent(load_rgba(ASSETS / "01_boat" / "hudun.png"))
-    shield = resize_to_fit(shield, 512, None)
-    save_png(shield, RUNTIME / "01_boat" / "hudun.png")
-    manifest["01_boat/hudun.png"] = dimensions(shield)
+    item_manifest = optimize_item_atlas()
+    manifest.update(item_manifest)
 
-    for source_rel, (target_rel, max_size) in ITEMS.items():
-        image = trim_transparent(load_rgba(ASSETS / "03_items" / source_rel))
-        image = resize_to_fit(image, max_size, max_size)
-        target = RUNTIME / "03_items" / target_rel
-        save_png(image, target)
-        manifest[f"03_items/{target_rel}"] = dimensions(image)
-
-    for character in CHARACTERS:
-        character_manifest = optimize_character(character)
-        manifest.update(character_manifest)
+    manifest.update(optimize_character_atlas())
 
     manifest_path = RUNTIME / "runtime_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
-def optimize_character(character: str) -> dict[str, dict[str, int]]:
+def optimize_boat_atlas() -> dict[str, dict[str, int]]:
+    boat_crop = (21, 158, 608, 472)
+    back = resize_to_fit(load_rgba(ASSETS / "01_boat" / "dragon_back.png").crop(boat_crop), BOAT_RUNTIME_WIDTH, None)
+    front = resize_to_fit(load_rgba(ASSETS / "01_boat" / "dragon_front.png").crop(boat_crop), BOAT_RUNTIME_WIDTH, None)
+    shield = resize_to_fit(trim_transparent(load_rgba(ASSETS / "01_boat" / "hudun.png")), SHIELD_RUNTIME_WIDTH, None)
+
+    layers = (
+        ("back", back),
+        ("front", front),
+        ("shield", shield),
+    )
+    atlas = Image.new("RGBA", (BOAT_RUNTIME_WIDTH * len(layers), max(image.height for _, image in layers)), (0, 0, 0, 0))
+    layers_json: dict[str, dict[str, int]] = {}
+    for index, (name, image) in enumerate(layers):
+        x = index * BOAT_RUNTIME_WIDTH
+        y = 0
+        atlas.alpha_composite(image, (x, y))
+        layers_json[name] = {"x": x, "y": y, "w": image.width, "h": image.height}
+
+    target = RUNTIME / "01_boat" / "boat_atlas.png"
+    save_png(atlas, target)
+    (RUNTIME / "01_boat" / "boat_atlas.json").write_text(
+        json.dumps(
+            {
+                "image": "boat_atlas.png",
+                "width": atlas.width,
+                "height": atlas.height,
+                "layers": layers_json,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ) + "\n",
+        encoding="utf8",
+    )
+    return {
+        "01_boat/boat_atlas.png": dimensions(atlas),
+        "01_boat/boat_atlas.json": dimensions(atlas),
+    }
+
+
+def optimize_character_atlas() -> dict[str, dict[str, int]]:
+    atlas = Image.new(
+        "RGBA",
+        (CHARACTER_FRAME_SIZE * 2, CHARACTER_FRAME_SIZE * len(CHARACTERS)),
+        (0, 0, 0, 0),
+    )
+    manifest: dict[str, dict[str, int]] = {}
+
+    for row, character in enumerate(CHARACTERS):
+        frames, original_json = create_character_frames(character)
+        target_dir = RUNTIME / "02_characters" / character
+        target_frames_dir = target_dir / "frames"
+        target_sheet_dir = target_dir / "sprite-sheet"
+
+        for index, frame in enumerate(frames, start=1):
+            frame_x = (index - 1) * CHARACTER_FRAME_SIZE
+            frame_y = row * CHARACTER_FRAME_SIZE
+            atlas.alpha_composite(frame, (frame_x, frame_y))
+            target = target_frames_dir / f"frame_{index:03d}.png"
+            save_png(frame, target)
+            manifest[f"02_characters/{character}/frames/frame_{index:03d}.png"] = dimensions(frame)
+
+        duration_ms = int(original_json.get("duration_ms", 150))
+        sheet_json = {
+            "image": "../../characters_atlas.png",
+            "format": "fixed-grid",
+            "frame_count": len(frames),
+            "columns": 2,
+            "rows": len(CHARACTERS),
+            "cell_width": CHARACTER_FRAME_SIZE,
+            "cell_height": CHARACTER_FRAME_SIZE,
+            "width": atlas.width,
+            "height": atlas.height,
+            "duration_ms": duration_ms,
+            "frames": [
+                {
+                    "index": index,
+                    "name": f"frame_{index + 1:03d}.png",
+                    "duration_ms": int(original_json["frames"][index].get("duration_ms", duration_ms)),
+                    "frame": {
+                        "x": index * CHARACTER_FRAME_SIZE,
+                        "y": row * CHARACTER_FRAME_SIZE,
+                        "w": CHARACTER_FRAME_SIZE,
+                        "h": CHARACTER_FRAME_SIZE,
+                    },
+                    "sprite": {
+                        "x": index * CHARACTER_FRAME_SIZE,
+                        "y": row * CHARACTER_FRAME_SIZE,
+                        "w": CHARACTER_FRAME_SIZE,
+                        "h": CHARACTER_FRAME_SIZE,
+                    },
+                    "source_size": {"w": CHARACTER_FRAME_SIZE, "h": CHARACTER_FRAME_SIZE},
+                }
+                for index in range(len(frames))
+            ],
+        }
+        target_sheet_dir.mkdir(parents=True, exist_ok=True)
+        (target_sheet_dir / "sheet.json").write_text(
+            json.dumps(sheet_json, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf8",
+        )
+
+    save_png(atlas, RUNTIME / "02_characters" / "characters_atlas.png")
+    manifest["02_characters/characters_atlas.png"] = dimensions(atlas)
+    return manifest
+
+
+def create_character_frames(character: str) -> tuple[list[Image.Image], dict[str, object]]:
     source_dir = ASSETS / "02_characters" / character / "frames"
-    target_dir = RUNTIME / "02_characters" / character
-    target_frames_dir = target_dir / "frames"
-    target_sheet_dir = target_dir / "sprite-sheet"
     frame_paths = [source_dir / "frame_001.png", source_dir / "frame_002.png"]
     frames = [load_rgba(path) for path in frame_paths]
     crop_box = union_alpha_bbox(frames)
     cropped = [frame.crop(crop_box) for frame in frames]
-    first = resize_to_fit(cropped[0], 192, 192)
-    final_size = first.size
-    resized = [first, *[frame.resize(final_size, NEAREST) for frame in cropped[1:]]]
-
-    manifest: dict[str, dict[str, int]] = {}
-    for index, frame in enumerate(resized, start=1):
-        target = target_frames_dir / f"frame_{index:03d}.png"
-        save_png(frame, target)
-        manifest[f"02_characters/{character}/frames/frame_{index:03d}.png"] = dimensions(frame)
-
-    sheet = Image.new("RGBA", (final_size[0] * len(resized), final_size[1]), (0, 0, 0, 0))
-    for index, frame in enumerate(resized):
-        sheet.alpha_composite(frame, (index * final_size[0], 0))
-    save_png(sheet, target_sheet_dir / "sheet.png")
-    manifest[f"02_characters/{character}/sprite-sheet/sheet.png"] = dimensions(sheet)
-
+    final_size = (CHARACTER_FRAME_SIZE, CHARACTER_FRAME_SIZE)
+    resized = [resize_to_canvas(frame, final_size) for frame in cropped]
     original_json = json.loads((ASSETS / "02_characters" / character / "sprite-sheet" / "sheet.json").read_text("utf8"))
-    duration_ms = int(original_json.get("duration_ms", 150))
-    sheet_json = {
-        "image": "sheet.png",
-        "format": "fixed-grid",
-        "frame_count": len(resized),
-        "columns": len(resized),
-        "rows": 1,
-        "cell_width": final_size[0],
-        "cell_height": final_size[1],
-        "width": sheet.width,
-        "height": sheet.height,
-        "duration_ms": duration_ms,
-        "frames": [
-            {
-                "index": index,
-                "name": f"frame_{index + 1:03d}.png",
-                "duration_ms": int(original_json["frames"][index].get("duration_ms", duration_ms)),
-                "frame": {
-                    "x": index * final_size[0],
-                    "y": 0,
-                    "w": final_size[0],
-                    "h": final_size[1],
-                },
-                "sprite": {
-                    "x": index * final_size[0],
-                    "y": 0,
-                    "w": final_size[0],
-                    "h": final_size[1],
-                },
-                "source_size": {"w": final_size[0], "h": final_size[1]},
-            }
-            for index in range(len(resized))
-        ],
+    return resized, original_json
+
+
+def optimize_item_atlas() -> dict[str, dict[str, int] | dict[str, dict[str, object]]]:
+    rows = (len(ITEMS) + ITEM_ATLAS_COLUMNS - 1) // ITEM_ATLAS_COLUMNS
+    atlas = Image.new(
+        "RGBA",
+        (ITEM_ATLAS_COLUMNS * ITEM_CELL_SIZE, rows * ITEM_CELL_SIZE),
+        (0, 0, 0, 0),
+    )
+    items_json: dict[str, dict[str, object]] = {}
+
+    for index, item in enumerate(ITEMS):
+        source = trim_transparent(load_rgba(ASSETS / "03_items" / item.source_rel))
+        source = resize_to_fit(source, ITEM_CELL_SIZE, ITEM_CELL_SIZE)
+        column = index % ITEM_ATLAS_COLUMNS
+        row = index // ITEM_ATLAS_COLUMNS
+        x = column * ITEM_CELL_SIZE
+        y = row * ITEM_CELL_SIZE
+        atlas.alpha_composite(
+            source,
+            (
+                x + (ITEM_CELL_SIZE - source.width) // 2,
+                y + (ITEM_CELL_SIZE - source.height) // 2,
+            ),
+        )
+        items_json[item.id] = {
+            "source": {"x": x, "y": y, "w": ITEM_CELL_SIZE, "h": ITEM_CELL_SIZE},
+            "visible": dimensions(source),
+            "sourcePath": item.source_rel,
+        }
+
+    target = RUNTIME / "03_items" / "items_atlas.png"
+    save_png(atlas, target)
+    atlas_json = {
+        "image": "items_atlas.png",
+        "cellSize": ITEM_CELL_SIZE,
+        "columns": ITEM_ATLAS_COLUMNS,
+        "rows": rows,
+        "width": atlas.width,
+        "height": atlas.height,
+        "items": items_json,
     }
-    target_sheet_dir.mkdir(parents=True, exist_ok=True)
-    (target_sheet_dir / "sheet.json").write_text(
-        json.dumps(sheet_json, ensure_ascii=False, indent=2) + "\n",
+    (RUNTIME / "03_items" / "items_atlas.json").write_text(
+        json.dumps(atlas_json, ensure_ascii=False, indent=2) + "\n",
         encoding="utf8",
     )
-    return manifest
+
+    return {
+        "03_items/items_atlas.png": dimensions(atlas),
+        "03_items/items_atlas.json": {"width": atlas.width, "height": atlas.height},
+    }
 
 
 def load_rgba(path: Path) -> Image.Image:
@@ -211,6 +309,19 @@ def resize_to_fit(image: Image.Image, max_width: int | None, max_height: int | N
     width = max(1, round(image.width * scale))
     height = max(1, round(image.height * scale))
     return image.resize((width, height), NEAREST)
+
+
+def resize_to_canvas(image: Image.Image, size: tuple[int, int]) -> Image.Image:
+    resized = resize_to_fit(image, size[0], size[1])
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.alpha_composite(
+        resized,
+        (
+            (size[0] - resized.width) // 2,
+            (size[1] - resized.height) // 2,
+        ),
+    )
+    return canvas
 
 
 def save_png(image: Image.Image, target: Path) -> None:
