@@ -142,6 +142,7 @@ export interface GameState {
   boatTargetX: number;
   performanceTier: PerformanceTier;
   items: FallingItem[];
+  itemPool: FallingItem[];
   floatTexts: FloatText[];
   bursts: BurstEffect[];
   linkLettersCollected: Record<LinkLetter, boolean>;

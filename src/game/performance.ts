@@ -1,6 +1,7 @@
 import type { PerformanceTier } from "./types";
 
 const MOBILE_WIDTH_BREAKPOINT = 520;
+export const HUD_UPDATE_INTERVAL_MS = 200;
 
 export interface EffectBudget {
   floatTextCap: number;

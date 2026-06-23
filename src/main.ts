@@ -8,8 +8,8 @@ import {
   readHasPlayedOnce,
   unlockCatalogAfterCompletedGame,
 } from "./game/catalog";
-import { GAME_DURATION_MS, ITEM_DEFINITIONS, LINK_LETTERS, getItemIconUrl } from "./game/content";
-import { AdaptivePerformanceController, getInitialPerformanceTier } from "./game/performance";
+import { GAME_DURATION_MS, ITEM_DEFINITION_BY_ID, ITEM_DEFINITIONS, LINK_LETTERS, getItemIconUrl } from "./game/content";
+import { AdaptivePerformanceController, HUD_UPDATE_INTERVAL_MS, getInitialPerformanceTier } from "./game/performance";
 import { createResultPoster, selectPosterBackgroundKey } from "./game/poster";
 import { GameRenderer } from "./game/renderer";
 import { createResultViewModel } from "./game/resultView";
@@ -112,6 +112,7 @@ class DuanwuGameApp {
   private currentMode: GameMode = "timed";
   private lastFrameTime = 0;
   private lastRenderTime = 0;
+  private lastHudUpdateTime = 0;
   private dragging = false;
   private countdownVoicePlayed = false;
   private posterUrl: string | null = null;
@@ -265,6 +266,7 @@ class DuanwuGameApp {
     this.closePoster();
     this.setScreen("game");
     this.updateHud();
+    this.lastHudUpdateTime = performance.now();
   }
 
   private finishGame(event: Extract<GameEvent, { type: "finished" }>): void {
@@ -381,7 +383,7 @@ class DuanwuGameApp {
         const icons = document.createElement("div");
         icons.className = "rules-icons";
         for (const itemId of group.itemIds) {
-          const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === itemId);
+          const definition = ITEM_DEFINITION_BY_ID.get(itemId);
           if (!definition) continue;
           const image = document.createElement("img");
           image.src = getItemIconUrl(definition.id);
@@ -420,6 +422,7 @@ class DuanwuGameApp {
   private startLoop(): void {
     this.lastFrameTime = performance.now();
     this.lastRenderTime = this.lastFrameTime;
+    this.lastHudUpdateTime = 0;
     const tick = (now: number) => {
       const dt = Math.min(80, now - this.lastFrameTime);
       this.lastFrameTime = now;
@@ -435,7 +438,10 @@ class DuanwuGameApp {
           now - this.lastRenderTime >= this.performanceController.frameIntervalMs - 1
         ) {
           this.renderer.draw(this.state);
-          this.updateHud();
+          if (now - this.lastHudUpdateTime >= HUD_UPDATE_INTERVAL_MS) {
+            this.updateHud();
+            this.lastHudUpdateTime = now;
+          }
           this.lastRenderTime = now;
         }
       }
@@ -748,7 +754,7 @@ class DuanwuGameApp {
   private renderCatalog(): void {
     const selected = CATALOG_ITEMS.find((item) => item.itemId === this.selectedCatalogItemId) ?? CATALOG_ITEMS[0];
     const buttons = CATALOG_ITEMS.map((item) => {
-      const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.itemId);
+      const definition = ITEM_DEFINITION_BY_ID.get(item.itemId);
       const button = document.createElement("button");
       button.type = "button";
       button.className = "catalog-item-button";
@@ -770,7 +776,7 @@ class DuanwuGameApp {
     });
 
     this.catalogList.replaceChildren(...buttons);
-    const selectedDefinition = ITEM_DEFINITIONS.find((item) => item.id === selected.itemId);
+    const selectedDefinition = ITEM_DEFINITION_BY_ID.get(selected.itemId);
     this.catalogDetailImage.src = selectedDefinition ? getItemIconUrl(selectedDefinition.id) : "";
     this.catalogDetailImage.alt = selected.name;
     this.catalogDetailName.textContent = selected.name;

@@ -1,4 +1,4 @@
-import { BOAT_CONFIG, ITEM_DEFINITIONS } from "./content";
+import { BOAT_CONFIG, ITEM_DEFINITION_BY_ID } from "./content";
 import { getBoatMetrics, getCharacterCollisionRect, getItemDrawSize, getRectDrawSize } from "./layout";
 import { getEffectBudget, getRenderDpr, type EffectBudget } from "./performance";
 import type {
@@ -123,7 +123,7 @@ export class GameRenderer {
 
   private drawFallingItems(state: GameState, effectBudget: EffectBudget): void {
     for (const item of state.items) {
-      const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
+      const definition = ITEM_DEFINITION_BY_ID.get(item.definitionId);
       if (!definition) continue;
       const asset = this.assets.items[definition.id];
       if (!asset) continue;

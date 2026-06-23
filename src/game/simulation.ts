@@ -1,14 +1,24 @@
-import { GAME_DURATION_MS, ITEM_DEFINITIONS, LINK_LETTERS } from "./content";
+import {
+  BUFF_ITEM_DEFINITIONS,
+  GAME_DURATION_MS,
+  ITEM_DEFINITION_BY_ID,
+  LINK_LETTER_DEFINITION_BY_LETTER,
+  LINK_LETTERS,
+  NORMAL_ITEM_DEFINITIONS,
+  POSITIVE_ITEM_DEFINITIONS,
+} from "./content";
 import {
   clamp,
   clampBoatX,
   createRect,
+  getBoatMetrics,
   getCharacterCollisionRects,
   getItemDrawSize,
   getShieldCollisionRect,
   rectsIntersect,
 } from "./layout";
 import { getEffectBudget, getMaxActiveFallingItems, getMinSpawnIntervalMs } from "./performance";
+import type { BoatMetrics, Rect } from "./layout";
 import type {
   BuffType,
   EndlessDifficultyId,
@@ -40,6 +50,7 @@ const SPEED_BUFF_DURATION_MS = 10_000;
 const SHIELD_BUFF_DURATION_MS = 5_000;
 const ENDLESS_BUFF_FIRST_SPAWN_MS = 6_000;
 const TIMED_BUFF_FIRST_SPAWN_MS = 4_000;
+const MAX_POOLED_FALLING_ITEMS = 32;
 const TIMED_LINK_SCHEDULE: Array<{ letter: LinkLetter; atMs: number }> = [
   { letter: "L", atMs: 4_000 },
   { letter: "I", atMs: 8_000 },
@@ -113,6 +124,7 @@ export function createGameState(
     boatTargetX: boatX,
     performanceTier: "high",
     items: [],
+    itemPool: [],
     floatTexts: [],
     bursts: [],
     linkLettersCollected: createEmptyLinkCollection(),
@@ -316,7 +328,7 @@ function updateOpeningBurst(state: GameState, rng: RandomSource): void {
   state.openingBurstSpawned = true;
   const count = 2 + Math.floor(rng() * 2);
   for (let index = 0; index < count && canSpawnMoreItems(state); index += 1) {
-    const definition = selectWeightedFrom(getPositiveItemDefinitions(), rng);
+    const definition = selectWeightedFrom(POSITIVE_ITEM_DEFINITIONS, rng);
     spawnDefinition(state, definition, getProgress(state), rng, getEndlessDifficulty(state.elapsedMs, state.endlessDifficultyId).speedMultiplier);
   }
 }
@@ -351,19 +363,17 @@ function updateBuffSpawns(state: GameState, rng: RandomSource): void {
 }
 
 export function selectWeightedItem(rng: RandomSource = Math.random): ItemDefinition {
-  return selectWeightedFrom(getNormalItemDefinitions(), rng);
+  return selectWeightedFrom(NORMAL_ITEM_DEFINITIONS, rng);
 }
 
 export function getItemWeightStats(): { good: number; bad: number } {
-  return getNormalItemDefinitions().reduce(
-    (stats, item) => {
-      if (item.kind === "good" || item.kind === "bad") {
-        stats[item.kind] += item.weight;
-      }
-      return stats;
-    },
-    { good: 0, bad: 0 },
-  );
+  const stats = { good: 0, bad: 0 };
+  for (const item of NORMAL_ITEM_DEFINITIONS) {
+    if (item.kind === "good" || item.kind === "bad") {
+      stats[item.kind] += item.weight;
+    }
+  }
+  return stats;
 }
 
 function updateSpawns(
@@ -443,13 +453,18 @@ function updateTimedLinkSpawns(
 
 function canSpawnMoreItems(state: GameState): boolean {
   const maxActiveItems = getMaxActiveFallingItems(state.width, state.performanceTier, state.linkBonusActive);
-  if (getActiveFallingItemCount(state) >= maxActiveItems) return false;
+  const activeItemCount = getActiveFallingItemCount(state);
+  if (activeItemCount >= maxActiveItems) return false;
   if (state.mode === "timed") return state.elapsedMs < GAME_DURATION_MS - 250;
-  return getActiveFallingItemCount(state) < maxActiveItems;
+  return activeItemCount < maxActiveItems;
 }
 
 function getActiveFallingItemCount(state: GameState): number {
-  return state.items.filter((item) => !item.isDissolving).length;
+  let count = 0;
+  for (const item of state.items) {
+    if (!item.isDissolving) count += 1;
+  }
+  return count;
 }
 
 function canSpawnNegativeItems(state: GameState): boolean {
@@ -474,7 +489,7 @@ function spawnItem(state: GameState, progress: number, rng: RandomSource): void 
 }
 
 function spawnLinkLetter(state: GameState, letter: LinkLetter, rng: RandomSource): void {
-  const definition = ITEM_DEFINITIONS.find((item) => item.linkLetter === letter);
+  const definition = LINK_LETTER_DEFINITION_BY_LETTER.get(letter);
   if (!definition) return;
   spawnDefinition(state, definition, getProgress(state), rng, state.mode === "endless"
     ? getEndlessDifficulty(state.elapsedMs, state.endlessDifficultyId).speedMultiplier
@@ -494,18 +509,21 @@ function spawnDefinition(
   const baseSpeed = state.height * (0.16 + progress * 0.085) + rng() * state.height * 0.055;
   const speed = baseSpeed * speedMultiplier;
 
-  state.items.push({
-    id: state.nextId++,
-    definitionId: definition.id,
-    x: margin + rng() * Math.max(1, state.width - margin * 2),
-    y: -drawSize.height - rng() * 80,
-    size: maxSize,
-    speed,
-    rotation: (rng() - 0.5) * 0.18,
-    spin: (rng() - 0.5) * 0.34,
-    wobble: rng() * Math.PI * 2,
-    ageMs: 0,
-  });
+  const item = acquireFallingItem(state);
+  item.id = state.nextId++;
+  item.definitionId = definition.id;
+  item.x = margin + rng() * Math.max(1, state.width - margin * 2);
+  item.y = -drawSize.height - rng() * 80;
+  item.size = maxSize;
+  item.speed = speed;
+  item.rotation = (rng() - 0.5) * 0.18;
+  item.spin = (rng() - 0.5) * 0.34;
+  item.wobble = rng() * Math.PI * 2;
+  item.ageMs = 0;
+  item.isDissolving = undefined;
+  item.dissolveAgeMs = undefined;
+  item.dissolveDurationMs = undefined;
+  state.items.push(item);
 }
 
 function getNextSpawnIntervalMs(state: GameState, progress: number, rng: RandomSource): number {
@@ -527,20 +545,25 @@ function getNextSpawnIntervalMs(state: GameState, progress: number, rng: RandomS
 }
 
 function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: GameEvent[]): void {
-  const catchRects = getCharacterCollisionRects(state.width, state.height, state.boatX);
-  const remaining: FallingItem[] = [];
+  const boat = getBoatMetrics(state.width, state.height, state.boatX);
+  let catchRects: Rect[] | null = null;
+  let shieldRect: Rect | null = null;
   let pendingEndlessBonusStart = false;
 
-  for (const item of state.items) {
-    const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
-    if (!definition) continue;
+  for (let index = state.items.length - 1; index >= 0; index -= 1) {
+    const item = state.items[index];
+    const definition = ITEM_DEFINITION_BY_ID.get(item.definitionId);
+    if (!definition) {
+      releaseFallingItemAt(state, index);
+      continue;
+    }
 
     item.ageMs += dtMs;
     if (item.isDissolving) {
       item.dissolveAgeMs = (item.dissolveAgeMs ?? 0) + dtMs;
       item.rotation += (item.spin * dtMs) / 1000;
-      if (item.dissolveAgeMs <= (item.dissolveDurationMs ?? BAD_ITEM_DISSOLVE_MS)) {
-        remaining.push(item);
+      if (item.dissolveAgeMs > (item.dissolveDurationMs ?? BAD_ITEM_DISSOLVE_MS)) {
+        releaseFallingItemAt(state, index);
       }
       continue;
     }
@@ -551,86 +574,94 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
     item.x += Math.sin(item.ageMs / 240 + item.wobble) * 0.22;
 
     const itemRect = getFallingItemRect(item, definition);
-    if (definition.kind === "bad" && state.shieldActive && rectsIntersect(itemRect, getShieldCollisionRect(state.width, state.height, state.boatX))) {
-      dissolveItem(state, item, "linkLetter");
-      remaining.push(item);
-      continue;
-    }
-    if (catchRects.some((rect) => rectsIntersect(itemRect, rect))) {
-      const catchResult = applyCaughtItem(state, definition);
-      pushFloatText(state, createFloatText(state, definition, catchResult, item.x, item.y));
-      if (catchResult.linkBonusCompleted && catchResult.linkBonusDelta) {
-        pushFloatText(state, createLinkBonusFloatText(state, catchResult.linkBonusDelta, item.x, item.y - 26));
+    if (isItemNearBoatCatchZone(itemRect, boat)) {
+      if (definition.kind === "bad" && state.shieldActive) {
+        shieldRect ??= getShieldCollisionRect(state.width, state.height, state.boatX);
+        if (rectsIntersect(itemRect, shieldRect)) {
+          dissolveItem(state, item, "linkLetter");
+          continue;
+        }
       }
-      pushBurst(state, {
-        id: state.nextId++,
-        x: item.x,
-        y: item.y + itemRect.height / 2,
-        ageMs: 0,
-        durationMs: 260,
-        kind: definition.kind,
-      });
-      events.push({
-        type: "caught",
-        definition,
-        scoreDelta: catchResult.scoreDelta,
-        x: item.x,
-        y: item.y,
-      });
-      if (catchResult.linkLetter) {
-        events.push({
-          type: "link_letter_collect",
-          mode: state.mode,
-          letter: catchResult.linkLetter,
-          collectedCount: catchResult.linkCollectedCount ?? getCollectedLinkCount(state),
-          finalScore: state.score,
-          linkBonusCount: state.linkBonusCount,
-          duration: state.elapsedMs,
+
+      catchRects ??= getCharacterCollisionRects(state.width, state.height, state.boatX);
+      if (intersectsAny(itemRect, catchRects)) {
+        const catchResult = applyCaughtItem(state, definition);
+        pushFloatText(state, createFloatText(state, definition, catchResult, item.x, item.y));
+        if (catchResult.linkBonusCompleted && catchResult.linkBonusDelta) {
+          pushFloatText(state, createLinkBonusFloatText(state, catchResult.linkBonusDelta, item.x, item.y - 26));
+        }
+        pushBurst(state, {
+          id: state.nextId++,
+          x: item.x,
+          y: item.y + itemRect.height / 2,
+          ageMs: 0,
+          durationMs: 260,
+          kind: definition.kind,
         });
-      }
-      if (catchResult.linkBonusStarted) {
-        pendingEndlessBonusStart = true;
-      } else if (catchResult.linkBonusCompleted) {
         events.push({
-          type: "link_bonus_complete",
-          mode: state.mode,
-          scoreDelta: catchResult.linkBonusDelta ?? 0,
-          finalScore: state.score,
-          linkBonusCount: state.linkBonusCount,
-          duration: state.elapsedMs,
+          type: "caught",
+          definition,
+          scoreDelta: catchResult.scoreDelta,
+          x: item.x,
+          y: item.y,
         });
+        if (catchResult.linkLetter) {
+          events.push({
+            type: "link_letter_collect",
+            mode: state.mode,
+            letter: catchResult.linkLetter,
+            collectedCount: catchResult.linkCollectedCount ?? getCollectedLinkCount(state),
+            finalScore: state.score,
+            linkBonusCount: state.linkBonusCount,
+            duration: state.elapsedMs,
+          });
+        }
+        if (catchResult.linkBonusStarted) {
+          pendingEndlessBonusStart = true;
+        } else if (catchResult.linkBonusCompleted) {
+          events.push({
+            type: "link_bonus_complete",
+            mode: state.mode,
+            scoreDelta: catchResult.linkBonusDelta ?? 0,
+            finalScore: state.score,
+            linkBonusCount: state.linkBonusCount,
+            duration: state.elapsedMs,
+          });
+        }
+        if (catchResult.buffType) {
+          events.push({
+            type: "buff_activated",
+            mode: state.mode,
+            buffType: catchResult.buffType,
+            spawnMultiplier: getActiveSpawnMultiplier(state),
+            durationMs: getBuffDurationMs(catchResult.buffType),
+            duration: state.elapsedMs,
+          });
+        }
+        if (state.mode === "endless" && state.health <= 0) {
+          state.finished = true;
+          events.push(createFinishedEvent(state));
+        }
+        releaseFallingItemAt(state, index);
+        continue;
       }
-      if (catchResult.buffType) {
-        events.push({
-          type: "buff_activated",
-          mode: state.mode,
-          buffType: catchResult.buffType,
-          spawnMultiplier: getActiveSpawnMultiplier(state),
-          durationMs: getBuffDurationMs(catchResult.buffType),
-          duration: state.elapsedMs,
-        });
-      }
-      if (state.mode === "endless" && state.health <= 0) {
-        state.finished = true;
-        events.push(createFinishedEvent(state));
-      }
-      continue;
     }
 
-    if (item.y < state.height + item.size) {
-      remaining.push(item);
-    } else if (
+    if (item.y >= state.height + item.size) {
+      if (
       definition.kind === "linkLetter" &&
       definition.linkLetter &&
       state.mode === "endless" &&
       !state.linkLettersCollected[definition.linkLetter]
-    ) {
-      scheduleMissedEndlessLinkLetter(state, rng);
+      ) {
+        scheduleMissedEndlessLinkLetter(state, rng);
+      }
+      releaseFallingItemAt(state, index);
     }
   }
 
   if (pendingEndlessBonusStart) {
-    const clearedBadItemCount = dissolveBadItemsForLinkBonus(state, remaining);
+    const clearedBadItemCount = dissolveBadItemsForLinkBonus(state, state.items);
     if (clearedBadItemCount > 0) {
       events.push(createLinkBonusClearBadItemsEvent(state, clearedBadItemCount));
     }
@@ -644,36 +675,44 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
       duration: state.elapsedMs,
     });
   }
-
-  state.items = remaining;
 }
 
 function selectEndlessItem(state: GameState, difficulty: EndlessDifficulty, rng: RandomSource): ItemDefinition {
   const wantsNegative = canSpawnNegativeItems(state) && rng() < difficulty.negativeRatio;
-  const candidates = getNormalItemDefinitions().filter((item) =>
-    wantsNegative ? item.kind === "bad" : item.kind === "good",
+  return selectWeightedFrom(
+    NORMAL_ITEM_DEFINITIONS,
+    rng,
+    undefined,
+    (item) => item.kind === (wantsNegative ? "bad" : "good"),
   );
-  return selectWeightedFrom(candidates, rng);
 }
 
 function selectTimedBuffDefinition(state: GameState, rng: RandomSource): ItemDefinition {
-  let candidates = getBuffItemDefinitions();
-  candidates = candidates.filter((item) => {
+  const hasFreshBuff = hasWeightedCandidate(BUFF_ITEM_DEFINITIONS, (item) => {
     if (item.buffType === "x3" && state.timedX3Spawned) return false;
     if (item.buffType === "speed" && state.timedSpeedSpawned) return false;
     if (item.buffType === "shield" && state.timedShieldSpawnCount >= 2) return false;
     return true;
   });
-  if (!candidates.length) {
-    candidates = getBuffItemDefinitions().filter((item) => item.buffType === "x2");
-  }
   const weights: Record<BuffType, number> = {
     x2: 35,
     x3: 15,
     shield: 25,
     speed: 25,
   };
-  return selectWeightedFrom(candidates.map((item) => ({ ...item, weight: weights[item.buffType ?? "x2"] })), rng);
+  return selectWeightedFrom(
+    BUFF_ITEM_DEFINITIONS,
+    rng,
+    (item) => weights[item.buffType ?? "x2"],
+    hasFreshBuff
+      ? (item) => {
+        if (item.buffType === "x3" && state.timedX3Spawned) return false;
+        if (item.buffType === "speed" && state.timedSpeedSpawned) return false;
+        if (item.buffType === "shield" && state.timedShieldSpawnCount >= 2) return false;
+        return true;
+      }
+      : (item) => item.buffType === "x2",
+  );
 }
 
 function selectEndlessBuffDefinition(state: GameState, rng: RandomSource): ItemDefinition {
@@ -691,8 +730,9 @@ function selectEndlessBuffDefinition(state: GameState, rng: RandomSource): ItemD
   };
   const weights = state.endlessDifficultyId === "master" ? masterWeights : normalWeights;
   return selectWeightedFrom(
-    getBuffItemDefinitions().map((item) => ({ ...item, weight: weights[item.buffType ?? "x2"] })),
+    BUFF_ITEM_DEFINITIONS,
     rng,
+    (item) => weights[item.buffType ?? "x2"],
   );
 }
 
@@ -703,20 +743,48 @@ function selectEndlessBonusItem(rng: RandomSource): ItemDefinition {
     sachet: 22,
     rope: 13,
   };
-  const candidates = getNormalItemDefinitions()
-    .filter((item) => item.kind === "good")
-    .map((item) => ({ ...item, weight: bonusWeights[item.id] ?? item.weight }));
-  return selectWeightedFrom(candidates, rng);
+  return selectWeightedFrom(
+    POSITIVE_ITEM_DEFINITIONS,
+    rng,
+    (item) => bonusWeights[item.id] ?? item.weight,
+  );
 }
 
-function selectWeightedFrom(items: ItemDefinition[], rng: RandomSource): ItemDefinition {
-  const totalWeight = items.reduce((sum, item) => sum + item.weight, 0);
+function selectWeightedFrom(
+  items: readonly ItemDefinition[],
+  rng: RandomSource,
+  weightFor: (item: ItemDefinition) => number = (item) => item.weight,
+  include: (item: ItemDefinition) => boolean = () => true,
+): ItemDefinition {
+  let totalWeight = 0;
+  let fallback: ItemDefinition | null = null;
+  for (const item of items) {
+    if (!include(item)) continue;
+    fallback ??= item;
+    const weight = weightFor(item);
+    if (weight > 0) totalWeight += weight;
+  }
+  if (!fallback) return items[0];
+  if (totalWeight <= 0) return fallback;
   let cursor = rng() * totalWeight;
   for (const item of items) {
-    cursor -= item.weight;
+    if (!include(item)) continue;
+    const weight = weightFor(item);
+    if (weight <= 0) continue;
+    cursor -= weight;
     if (cursor <= 0) return item;
   }
-  return items[items.length - 1];
+  return fallback;
+}
+
+function hasWeightedCandidate(
+  items: readonly ItemDefinition[],
+  include: (item: ItemDefinition) => boolean,
+): boolean {
+  for (const item of items) {
+    if (include(item)) return true;
+  }
+  return false;
 }
 
 function applyCaughtItem(state: GameState, definition: ItemDefinition): CatchResult {
@@ -831,6 +899,18 @@ function getFallingItemRect(item: FallingItem, definition: ItemDefinition) {
   );
 }
 
+export function isItemNearBoatCatchZone(itemRect: Rect, boat: Pick<BoatMetrics, "y" | "height">): boolean {
+  const verticalPadding = Math.max(48, boat.height * 1.2);
+  return itemRect.bottom >= boat.y - verticalPadding && itemRect.top <= boat.y + boat.height + verticalPadding;
+}
+
+function intersectsAny(rect: Rect, candidates: readonly Rect[]): boolean {
+  for (const candidate of candidates) {
+    if (rectsIntersect(rect, candidate)) return true;
+  }
+  return false;
+}
+
 function createFloatText(
   state: GameState,
   definition: ItemDefinition,
@@ -894,36 +974,35 @@ function createLinkBonusFloatText(state: GameState, bonusDelta: number, x: numbe
 
 function updateTransientEffects(state: GameState, dtMs: number): void {
   const budget = getEffectBudget(state.width, state.performanceTier);
-  state.floatTexts = state.floatTexts
-    .map((text) => ({ ...text, ageMs: text.ageMs + dtMs }))
-    .filter((text) => text.ageMs <= text.durationMs)
-    .slice(-budget.floatTextCap);
-  state.bursts = state.bursts
-    .map((burst) => ({ ...burst, ageMs: burst.ageMs + dtMs }))
-    .filter((burst) => burst.ageMs <= burst.durationMs)
-    .slice(-budget.burstCap);
-}
+  for (let index = state.floatTexts.length - 1; index >= 0; index -= 1) {
+    const text = state.floatTexts[index];
+    text.ageMs += dtMs;
+    if (text.ageMs > text.durationMs) {
+      removeArrayItemUnordered(state.floatTexts, index);
+    }
+  }
+  if (state.floatTexts.length > budget.floatTextCap) {
+    state.floatTexts.splice(0, state.floatTexts.length - budget.floatTextCap);
+  }
 
-function getNormalItemDefinitions(): ItemDefinition[] {
-  return ITEM_DEFINITIONS.filter((item) => item.kind === "good" || item.kind === "bad");
-}
-
-function getPositiveItemDefinitions(): ItemDefinition[] {
-  return ITEM_DEFINITIONS.filter((item) => item.kind === "good");
-}
-
-function getBuffItemDefinitions(): ItemDefinition[] {
-  return ITEM_DEFINITIONS.filter((item): item is ItemDefinition & { buffType: BuffType } =>
-    item.kind === "buff" && item.buffType !== undefined,
-  );
+  for (let index = state.bursts.length - 1; index >= 0; index -= 1) {
+    const burst = state.bursts[index];
+    burst.ageMs += dtMs;
+    if (burst.ageMs > burst.durationMs) {
+      removeArrayItemUnordered(state.bursts, index);
+    }
+  }
+  if (state.bursts.length > budget.burstCap) {
+    state.bursts.splice(0, state.bursts.length - budget.burstCap);
+  }
 }
 
 function hasActiveBuffItem(state: GameState): boolean {
-  return state.items.some((item) => {
-    if (item.isDissolving) return false;
-    const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
-    return definition?.kind === "buff";
-  });
+  for (const item of state.items) {
+    if (item.isDissolving) continue;
+    if (ITEM_DEFINITION_BY_ID.get(item.definitionId)?.kind === "buff") return true;
+  }
+  return false;
 }
 
 function createEmptyLinkCollection(): Record<LinkLetter, boolean> {
@@ -931,19 +1010,27 @@ function createEmptyLinkCollection(): Record<LinkLetter, boolean> {
 }
 
 function getMissingLinkLetters(state: GameState): LinkLetter[] {
-  return LINK_LETTERS.filter((letter) => !state.linkLettersCollected[letter]);
+  const letters: LinkLetter[] = [];
+  for (const letter of LINK_LETTERS) {
+    if (!state.linkLettersCollected[letter]) letters.push(letter);
+  }
+  return letters;
 }
 
 function hasActiveLinkLetter(state: GameState): boolean {
-  return state.items.some((item) => {
-    if (item.isDissolving) return false;
-    const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
-    return definition?.kind === "linkLetter";
-  });
+  for (const item of state.items) {
+    if (item.isDissolving) continue;
+    if (ITEM_DEFINITION_BY_ID.get(item.definitionId)?.kind === "linkLetter") return true;
+  }
+  return false;
 }
 
 function getCollectedLinkCount(state: GameState): number {
-  return LINK_LETTERS.filter((letter) => state.linkLettersCollected[letter]).length;
+  let count = 0;
+  for (const letter of LINK_LETTERS) {
+    if (state.linkLettersCollected[letter]) count += 1;
+  }
+  return count;
 }
 
 function getNextEndlessLinkSpawnDelay(rng: RandomSource): number {
@@ -964,7 +1051,7 @@ function scheduleMissedEndlessLinkLetter(state: GameState, rng: RandomSource): v
 function dissolveBadItemsForLinkBonus(state: GameState, items: FallingItem[]): number {
   let clearedBadItemCount = 0;
   for (const item of items) {
-    const definition = ITEM_DEFINITIONS.find((candidate) => candidate.id === item.definitionId);
+    const definition = ITEM_DEFINITION_BY_ID.get(item.definitionId);
     if (definition?.kind !== "bad" || item.isDissolving) continue;
     dissolveItem(state, item, "linkLetter");
     clearedBadItemCount += 1;
@@ -1000,6 +1087,41 @@ function pushBurst(state: GameState, burst: GameState["bursts"][number]): void {
   state.bursts.push(burst);
   if (state.bursts.length > max) {
     state.bursts.splice(0, state.bursts.length - max);
+  }
+}
+
+function acquireFallingItem(state: GameState): FallingItem {
+  return state.itemPool.pop() ?? {
+    id: 0,
+    definitionId: "",
+    x: 0,
+    y: 0,
+    size: 0,
+    speed: 0,
+    rotation: 0,
+    spin: 0,
+    wobble: 0,
+    ageMs: 0,
+  };
+}
+
+function releaseFallingItemAt(state: GameState, index: number): void {
+  const item = state.items[index];
+  const last = state.items.pop();
+  if (index < state.items.length && last) {
+    state.items[index] = last;
+  }
+  if (state.itemPool.length >= MAX_POOLED_FALLING_ITEMS) return;
+  item.isDissolving = undefined;
+  item.dissolveAgeMs = undefined;
+  item.dissolveDurationMs = undefined;
+  state.itemPool.push(item);
+}
+
+function removeArrayItemUnordered<T>(items: T[], index: number): void {
+  const last = items.pop();
+  if (index < items.length && last !== undefined) {
+    items[index] = last;
   }
 }
 

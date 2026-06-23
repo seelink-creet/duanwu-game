@@ -1,4 +1,4 @@
-import type { CharacterConfig, ItemDefinition, LinkLetter, SourceRect } from "./types";
+import type { BuffType, CharacterConfig, ItemDefinition, LinkLetter, SourceRect } from "./types";
 import boatAtlas from "../../assets_runtime/01_boat/boat_atlas.json";
 import itemAtlas from "../../assets_runtime/03_items/items_atlas.json";
 
@@ -306,6 +306,30 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     source: getItemAtlasSource("bug"),
   },
 ];
+
+export const ITEM_DEFINITION_BY_ID: ReadonlyMap<string, ItemDefinition> = new Map(
+  ITEM_DEFINITIONS.map((item) => [item.id, item]),
+);
+
+export const NORMAL_ITEM_DEFINITIONS: readonly ItemDefinition[] = ITEM_DEFINITIONS.filter((item) =>
+  item.kind === "good" || item.kind === "bad"
+);
+
+export const POSITIVE_ITEM_DEFINITIONS: readonly ItemDefinition[] = ITEM_DEFINITIONS.filter((item) =>
+  item.kind === "good"
+);
+
+export const BUFF_ITEM_DEFINITIONS: readonly (ItemDefinition & { buffType: BuffType })[] = ITEM_DEFINITIONS.filter(
+  (item): item is ItemDefinition & { buffType: BuffType } => item.kind === "buff" && item.buffType !== undefined,
+);
+
+export const LINK_LETTER_DEFINITION_BY_LETTER: ReadonlyMap<LinkLetter, ItemDefinition> = new Map(
+  ITEM_DEFINITIONS
+    .filter((item): item is ItemDefinition & { linkLetter: LinkLetter } =>
+      item.kind === "linkLetter" && item.linkLetter !== undefined
+    )
+    .map((item) => [item.linkLetter, item]),
+);
 
 export const BLESSINGS = [
   "粽有好运，舟到福来",

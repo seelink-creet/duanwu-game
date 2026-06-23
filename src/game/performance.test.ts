@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AdaptivePerformanceController,
+  HUD_UPDATE_INTERVAL_MS,
   getInitialPerformanceTier,
   getMaxActiveFallingItems,
   getRenderDpr,
@@ -35,5 +36,9 @@ describe("mobile performance profile", () => {
 
     expect(controller.tier).toBe("low");
     expect(controller.frameIntervalMs).toBe(1000 / 30);
+  });
+
+  it("throttles HUD refreshes to five times per second", () => {
+    expect(HUD_UPDATE_INTERVAL_MS).toBe(200);
   });
 });
