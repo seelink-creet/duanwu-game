@@ -1,9 +1,26 @@
 export type LinkLetter = "L" | "I" | "N" | "K";
-export type BuffType = "x2" | "x3" | "speed" | "shield";
+export type BuffType = "x2" | "x3" | "speed" | "shield" | "shrink";
 export type ItemKind = "good" | "bad" | "linkLetter" | "buff";
 export type GameMode = "timed" | "endless";
 export type EndlessDifficultyId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | "master";
 export type PerformanceTier = "high" | "medium" | "low";
+export type SettingsPreset = "default" | "easy" | "custom";
+
+export interface BuffDurationSettings {
+  x2: number;
+  x3: number;
+  speed: number;
+  shield: number;
+  shrink: number;
+}
+
+export interface GameSettings {
+  preset: SettingsPreset;
+  buffDurationsMs: BuffDurationSettings;
+  shrinkScale: number;
+  itemDensityMultiplier: number;
+  negativeItemMultiplier: number;
+}
 
 export interface SourceRect {
   x: number;
@@ -138,6 +155,7 @@ export interface GameState {
   endlessDifficultyId: EndlessDifficultyId;
   endlessDifficultyLabel: string;
   scoreMultiplier: number;
+  settings: GameSettings;
   boatX: number;
   boatTargetX: number;
   performanceTier: PerformanceTier;
@@ -162,6 +180,17 @@ export interface GameState {
   speedBuffEndTime: number;
   shieldActive: boolean;
   shieldEndTime: number;
+  shrinkActive: boolean;
+  shrinkEndTime: number;
+  mugwortSwingCharges: number;
+  mugwortSwingActive: boolean;
+  mugwortSwingStartTime: number;
+  mugwortSwingEndTime: number;
+  mugwortSwingDirection: -1 | 1;
+  ropeAbsorbCharges: number;
+  ropeAbsorbActive: boolean;
+  ropeAbsorbStartTime: number;
+  ropeAbsorbEndTime: number;
   nextBuffSpawnTime: number;
   timedBuffSpawnCount: number;
   timedX3Spawned: boolean;
@@ -234,6 +263,21 @@ export type GameEvent =
       scoreDelta: number;
       x: number;
       y: number;
+    }
+  | {
+      type: "mugwort_swing";
+      mode: GameMode;
+      remainingCharges: number;
+      clearedBadItemCount: number;
+      duration: number;
+    }
+  | {
+      type: "rope_absorb";
+      mode: GameMode;
+      remainingCharges: number;
+      absorbedItemCount: number;
+      scoreDelta: number;
+      duration: number;
     }
   | {
       type: "buff_activated";

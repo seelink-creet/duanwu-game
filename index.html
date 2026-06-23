@@ -44,6 +44,9 @@
           <button id="rules-button" class="rules-button" type="button">
             玩法说明
           </button>
+          <button id="settings-button" class="settings-button" type="button">
+            设置
+          </button>
         </div>
       </section>
 
@@ -124,6 +127,69 @@
           <button id="rules-primary" class="primary-button" type="button">
             我知道了
           </button>
+        </div>
+      </div>
+
+      <div id="settings-modal" class="settings-modal" hidden>
+        <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <button id="settings-close" class="icon-button settings-close" type="button" aria-label="关闭设置">
+            ×
+          </button>
+          <p class="eyebrow">游戏设置</p>
+          <h2 id="settings-title">接福强度</h2>
+          <div class="settings-presets" aria-label="设置预设">
+            <button id="settings-easy-button" type="button" data-settings-preset="easy">
+              简单模式
+            </button>
+            <button id="settings-custom-button" type="button" data-settings-preset="custom">
+              自定义
+            </button>
+            <button id="settings-default-button" type="button" data-settings-preset="default">
+              恢复默认
+            </button>
+          </div>
+          <div class="settings-fields">
+            <label>
+              <span>护盾时长</span>
+              <strong data-setting-output="shield">10s</strong>
+              <input type="range" min="3" max="20" step="1" data-setting-duration="shield" />
+            </label>
+            <label>
+              <span>变小时长</span>
+              <strong data-setting-output="shrink">8s</strong>
+              <input type="range" min="3" max="20" step="1" data-setting-duration="shrink" />
+            </label>
+            <label>
+              <span>缩小程度</span>
+              <strong data-setting-output="shrinkScale">20%</strong>
+              <input type="range" min="10" max="50" step="5" data-setting-rate="shrinkScale" />
+            </label>
+            <label>
+              <span>X2 时长</span>
+              <strong data-setting-output="x2">5s</strong>
+              <input type="range" min="3" max="20" step="1" data-setting-duration="x2" />
+            </label>
+            <label>
+              <span>X3 时长</span>
+              <strong data-setting-output="x3">5s</strong>
+              <input type="range" min="3" max="20" step="1" data-setting-duration="x3" />
+            </label>
+            <label>
+              <span>加速时长</span>
+              <strong data-setting-output="speed">10s</strong>
+              <input type="range" min="3" max="20" step="1" data-setting-duration="speed" />
+            </label>
+            <label>
+              <span>掉落物多少</span>
+              <strong data-setting-output="itemDensityMultiplier">100%</strong>
+              <input type="range" min="50" max="150" step="5" data-setting-rate="itemDensityMultiplier" />
+            </label>
+            <label>
+              <span>负向掉落物</span>
+              <strong data-setting-output="negativeItemMultiplier">100%</strong>
+              <input type="range" min="0" max="150" step="5" data-setting-rate="negativeItemMultiplier" />
+            </label>
+          </div>
         </div>
       </div>
 

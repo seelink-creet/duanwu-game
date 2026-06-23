@@ -43,6 +43,82 @@
     "width": 128,
     "height": 128
   },
+  "03_items/frames/item_zongzi.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/item_mugwort.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/item_sachet.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/item_rope.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/item_cloud.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/item_bug.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/link_letters/item_letter_l.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/link_letters/item_letter_i.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/link_letters/item_letter_n.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/frames/link_letters/item_letter_k.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/buff/buff_x2.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/buff/buff_x3.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/buff/buff_speed.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/buff/buff_hudun.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/buff/buff_small.png": {
+    "width": 32,
+    "height": 32
+  },
+  "03_items/catalog/item_zongzi.png": {
+    "width": 512,
+    "height": 479
+  },
+  "03_items/catalog/item_mugwort.png": {
+    "width": 447,
+    "height": 512
+  },
+  "03_items/catalog/item_sachet.png": {
+    "width": 457,
+    "height": 512
+  },
+  "03_items/catalog/item_rope.png": {
+    "width": 456,
+    "height": 512
+  },
   "02_characters/white_zongzi_row/frames/frame_001.png": {
     "width": 64,
     "height": 64

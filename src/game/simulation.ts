@@ -14,10 +14,12 @@ import {
   getBoatMetrics,
   getCharacterCollisionRects,
   getItemDrawSize,
+  getMugwortSwingArc,
   getShieldCollisionRect,
   rectsIntersect,
 } from "./layout";
 import { getEffectBudget, getMaxActiveFallingItems, getMinSpawnIntervalMs } from "./performance";
+import { normalizeGameSettings } from "./settings";
 import type { BoatMetrics, Rect } from "./layout";
 import type {
   BuffType,
@@ -27,6 +29,7 @@ import type {
   GameEvent,
   GameMode,
   GameState,
+  GameSettings,
   ItemDefinition,
   LinkLetter,
   RandomSource,
@@ -47,7 +50,15 @@ const ENDLESS_LINK_BONUS_BAD_BUFFER_MS = 500;
 const BAD_ITEM_DISSOLVE_MS = 250;
 const MULTIPLIER_BUFF_DURATION_MS = 5_000;
 const SPEED_BUFF_DURATION_MS = 10_000;
-const SHIELD_BUFF_DURATION_MS = 5_000;
+const SHIELD_BUFF_DURATION_MS = 10_000;
+const SHRINK_BUFF_DURATION_MS = 8_000;
+const DEFAULT_SHRINK_BOAT_SCALE = 0.2;
+const MUGWORT_SWINGS_PER_ITEM = 3;
+const MAX_MUGWORT_SWING_CHARGES = 15;
+const MUGWORT_SWING_DURATION_MS = 500;
+const ROPE_ABSORB_CHARGES_PER_ITEM = 1;
+const MAX_ROPE_ABSORB_CHARGES = 5;
+const ROPE_ABSORB_DURATION_MS = 650;
 const ENDLESS_BUFF_FIRST_SPAWN_MS = 6_000;
 const TIMED_BUFF_FIRST_SPAWN_MS = 4_000;
 const MAX_POOLED_FALLING_ITEMS = 32;
@@ -94,6 +105,7 @@ export const ENDLESS_DIFFICULTY_CONFIGS: EndlessDifficulty[] = [
 
 export interface CreateGameStateOptions {
   endlessDifficulty?: EndlessDifficultyId;
+  settings?: GameSettings;
 }
 
 export function createGameState(
@@ -107,6 +119,7 @@ export function createGameState(
   const endlessDifficulty = isEndless
     ? getEndlessDifficulty(0, options.endlessDifficulty ?? 1)
     : getEndlessDifficulty(0, 1);
+  const settings = normalizeGameSettings(options.settings);
   return {
     mode,
     width,
@@ -120,6 +133,7 @@ export function createGameState(
     endlessDifficultyId: endlessDifficulty.id,
     endlessDifficultyLabel: endlessDifficulty.label,
     scoreMultiplier: endlessDifficulty.scoreMultiplier,
+    settings,
     boatX,
     boatTargetX: boatX,
     performanceTier: "high",
@@ -144,6 +158,17 @@ export function createGameState(
     speedBuffEndTime: 0,
     shieldActive: false,
     shieldEndTime: 0,
+    shrinkActive: false,
+    shrinkEndTime: 0,
+    mugwortSwingCharges: 0,
+    mugwortSwingActive: false,
+    mugwortSwingStartTime: 0,
+    mugwortSwingEndTime: 0,
+    mugwortSwingDirection: 1,
+    ropeAbsorbCharges: 0,
+    ropeAbsorbActive: false,
+    ropeAbsorbStartTime: 0,
+    ropeAbsorbEndTime: 0,
     nextBuffSpawnTime: isEndless ? ENDLESS_BUFF_FIRST_SPAWN_MS : TIMED_BUFF_FIRST_SPAWN_MS,
     timedBuffSpawnCount: 0,
     timedX3Spawned: false,
@@ -209,6 +234,8 @@ export function updateGameState(
   state.boatX = clampBoatX(state.width, state.boatX + (state.boatTargetX - state.boatX) * boatEase);
 
   updateLinkBonusLifecycle(state, prevElapsed, events);
+  updateMugwortSwingLifecycle(state);
+  updateRopeAbsorbLifecycle(state);
   updateOpeningBurst(state, rng);
   updateLinkSpawns(state, prevElapsed, rng, events);
   updateBuffSpawns(state, rng);
@@ -280,10 +307,64 @@ export function getActiveStatusLabels(state: GameState): string[] {
   if (state.shieldActive) {
     labels.push(`艾草护盾 ${formatRemainingSeconds(state.shieldEndTime - state.elapsedMs)}s`);
   }
+  if (state.shrinkActive) {
+    labels.push(`福舟变小 ${formatRemainingSeconds(state.shrinkEndTime - state.elapsedMs)}s`);
+  }
   if (state.linkBonusActive) {
     labels.push(`LINK 福气加成 ${formatRemainingSeconds(state.linkBonusEndTime - state.elapsedMs)}s`);
   }
   return labels;
+}
+
+export function getActiveBoatScale(state: Pick<GameState, "shrinkActive" | "settings">): number {
+  return state.shrinkActive ? (state.settings.shrinkScale ?? DEFAULT_SHRINK_BOAT_SCALE) : 1;
+}
+
+export function triggerMugwortSwing(state: GameState): GameEvent[] {
+  if (state.finished) return [];
+  if (state.mugwortSwingActive && state.elapsedMs >= state.mugwortSwingEndTime) {
+    updateMugwortSwingLifecycle(state);
+  }
+  if (state.mugwortSwingActive || state.mugwortSwingCharges <= 0) return [];
+
+  state.mugwortSwingCharges -= 1;
+  state.mugwortSwingActive = true;
+  state.mugwortSwingStartTime = state.elapsedMs;
+  state.mugwortSwingEndTime = state.elapsedMs + MUGWORT_SWING_DURATION_MS;
+  const clearedBadItemCount = dissolveBadItemsInMugwortArc(state);
+  return [
+    {
+      type: "mugwort_swing",
+      mode: state.mode,
+      remainingCharges: state.mugwortSwingCharges,
+      clearedBadItemCount,
+      duration: state.elapsedMs,
+    },
+  ];
+}
+
+export function triggerRopeAbsorb(state: GameState): GameEvent[] {
+  if (state.finished) return [];
+  if (state.ropeAbsorbActive && state.elapsedMs >= state.ropeAbsorbEndTime) {
+    updateRopeAbsorbLifecycle(state);
+  }
+  if (state.ropeAbsorbActive || state.ropeAbsorbCharges <= 0) return [];
+
+  state.ropeAbsorbCharges -= 1;
+  state.ropeAbsorbActive = true;
+  state.ropeAbsorbStartTime = state.elapsedMs;
+  state.ropeAbsorbEndTime = state.elapsedMs + ROPE_ABSORB_DURATION_MS;
+  const absorbResult = absorbPositiveItemsOnScreen(state);
+  return [
+    {
+      type: "rope_absorb",
+      mode: state.mode,
+      remainingCharges: state.ropeAbsorbCharges,
+      absorbedItemCount: absorbResult.absorbedItemCount,
+      scoreDelta: absorbResult.scoreDelta,
+      duration: state.elapsedMs,
+    },
+  ];
 }
 
 function updateLinkBonusLifecycle(
@@ -321,6 +402,25 @@ function updateBuffLifecycle(state: GameState): void {
     state.shieldActive = false;
     state.shieldEndTime = 0;
   }
+  if (state.shrinkActive && state.elapsedMs >= state.shrinkEndTime) {
+    state.shrinkActive = false;
+    state.shrinkEndTime = 0;
+  }
+}
+
+function updateMugwortSwingLifecycle(state: GameState): void {
+  if (!state.mugwortSwingActive || state.elapsedMs < state.mugwortSwingEndTime) return;
+  state.mugwortSwingActive = false;
+  state.mugwortSwingStartTime = 0;
+  state.mugwortSwingEndTime = 0;
+  state.mugwortSwingDirection = state.mugwortSwingDirection === 1 ? -1 : 1;
+}
+
+function updateRopeAbsorbLifecycle(state: GameState): void {
+  if (!state.ropeAbsorbActive || state.elapsedMs < state.ropeAbsorbEndTime) return;
+  state.ropeAbsorbActive = false;
+  state.ropeAbsorbStartTime = 0;
+  state.ropeAbsorbEndTime = 0;
 }
 
 function updateOpeningBurst(state: GameState, rng: RandomSource): void {
@@ -452,7 +552,13 @@ function updateTimedLinkSpawns(
 }
 
 function canSpawnMoreItems(state: GameState): boolean {
-  const maxActiveItems = getMaxActiveFallingItems(state.width, state.performanceTier, state.linkBonusActive);
+  const maxActiveItems = Math.max(
+    1,
+    Math.round(
+      getMaxActiveFallingItems(state.width, state.performanceTier, state.linkBonusActive) *
+        state.settings.itemDensityMultiplier,
+    ),
+  );
   const activeItemCount = getActiveFallingItemCount(state);
   if (activeItemCount >= maxActiveItems) return false;
   if (state.mode === "timed") return state.elapsedMs < GAME_DURATION_MS - 250;
@@ -484,7 +590,7 @@ function spawnItem(state: GameState, progress: number, rng: RandomSource): void 
     ? !canSpawnNegativeItems(state)
       ? selectEndlessBonusItem(rng)
       : selectEndlessItem(state, difficulty, rng)
-    : selectWeightedItem(rng);
+    : selectTimedItem(state, rng);
   spawnDefinition(state, definition, progress, rng, difficulty?.speedMultiplier ?? 1);
 }
 
@@ -528,24 +634,26 @@ function spawnDefinition(
 
 function getNextSpawnIntervalMs(state: GameState, progress: number, rng: RandomSource): number {
   const spawnMultiplier = getActiveSpawnMultiplier(state);
+  const densityMultiplier = state.settings.itemDensityMultiplier;
   if (state.mode === "endless") {
     const difficulty = getEndlessDifficulty(state.elapsedMs, state.endlessDifficultyId);
     return clamp(
-      (difficulty.spawnIntervalMs + rng() * 70 - 35) / spawnMultiplier,
+      (difficulty.spawnIntervalMs + rng() * 70 - 35) / spawnMultiplier / densityMultiplier,
       getMinSpawnIntervalMs(state.width, state.performanceTier, state.linkBonusActive),
       900,
     );
   }
   const base = 680 - progress * 240;
   return clamp(
-    (base + rng() * 170 - 60) / spawnMultiplier,
+    (base + rng() * 170 - 60) / spawnMultiplier / densityMultiplier,
     getMinSpawnIntervalMs(state.width, state.performanceTier, false),
     760,
   );
 }
 
 function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: GameEvent[]): void {
-  const boat = getBoatMetrics(state.width, state.height, state.boatX);
+  const boatScale = getActiveBoatScale(state);
+  const boat = getBoatMetrics(state.width, state.height, state.boatX, boatScale);
   let catchRects: Rect[] | null = null;
   let shieldRect: Rect | null = null;
   let pendingEndlessBonusStart = false;
@@ -576,14 +684,14 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
     const itemRect = getFallingItemRect(item, definition);
     if (isItemNearBoatCatchZone(itemRect, boat)) {
       if (definition.kind === "bad" && state.shieldActive) {
-        shieldRect ??= getShieldCollisionRect(state.width, state.height, state.boatX);
+        shieldRect ??= getShieldCollisionRect(state.width, state.height, state.boatX, boatScale);
         if (rectsIntersect(itemRect, shieldRect)) {
           dissolveItem(state, item, "linkLetter");
           continue;
         }
       }
 
-      catchRects ??= getCharacterCollisionRects(state.width, state.height, state.boatX);
+      catchRects ??= getCharacterCollisionRects(state.width, state.height, state.boatX, boatScale);
       if (intersectsAny(itemRect, catchRects)) {
         const catchResult = applyCaughtItem(state, definition);
         pushFloatText(state, createFloatText(state, definition, catchResult, item.x, item.y));
@@ -634,7 +742,7 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
             mode: state.mode,
             buffType: catchResult.buffType,
             spawnMultiplier: getActiveSpawnMultiplier(state),
-            durationMs: getBuffDurationMs(catchResult.buffType),
+            durationMs: getConfiguredBuffDurationMs(state, catchResult.buffType),
             duration: state.elapsedMs,
           });
         }
@@ -678,12 +786,22 @@ function updateItems(state: GameState, dtMs: number, rng: RandomSource, events: 
 }
 
 function selectEndlessItem(state: GameState, difficulty: EndlessDifficulty, rng: RandomSource): ItemDefinition {
-  const wantsNegative = canSpawnNegativeItems(state) && rng() < difficulty.negativeRatio;
+  const negativeRatio = clamp(difficulty.negativeRatio * state.settings.negativeItemMultiplier, 0, 0.5);
+  const wantsNegative = canSpawnNegativeItems(state) && rng() < negativeRatio;
   return selectWeightedFrom(
     NORMAL_ITEM_DEFINITIONS,
     rng,
     undefined,
     (item) => item.kind === (wantsNegative ? "bad" : "good"),
+  );
+}
+
+function selectTimedItem(state: GameState, rng: RandomSource): ItemDefinition {
+  return selectWeightedFrom(
+    NORMAL_ITEM_DEFINITIONS,
+    rng,
+    (item) => item.kind === "bad" ? item.weight * state.settings.negativeItemMultiplier : item.weight,
+    (item) => item.kind !== "bad" || canSpawnNegativeItems(state),
   );
 }
 
@@ -695,10 +813,11 @@ function selectTimedBuffDefinition(state: GameState, rng: RandomSource): ItemDef
     return true;
   });
   const weights: Record<BuffType, number> = {
-    x2: 35,
-    x3: 15,
-    shield: 25,
-    speed: 25,
+    x2: 30,
+    x3: 14,
+    shield: 22,
+    speed: 22,
+    shrink: 12,
   };
   return selectWeightedFrom(
     BUFF_ITEM_DEFINITIONS,
@@ -717,16 +836,18 @@ function selectTimedBuffDefinition(state: GameState, rng: RandomSource): ItemDef
 
 function selectEndlessBuffDefinition(state: GameState, rng: RandomSource): ItemDefinition {
   const masterWeights: Record<BuffType, number> = {
-    x2: 25,
-    x3: 12,
-    shield: 38,
-    speed: 25,
+    x2: 22,
+    x3: 10,
+    shield: 34,
+    speed: 20,
+    shrink: 14,
   };
   const normalWeights: Record<BuffType, number> = {
-    x2: 30,
-    x3: 15,
-    shield: 25,
-    speed: 30,
+    x2: 26,
+    x3: 13,
+    shield: 23,
+    speed: 26,
+    shrink: 12,
   };
   const weights = state.endlessDifficultyId === "master" ? masterWeights : normalWeights;
   return selectWeightedFrom(
@@ -804,7 +925,27 @@ function applyCaughtItem(state: GameState, definition: ItemDefinition): CatchRes
   const nextScore = Math.max(0, state.score + definition.points);
   const delta = nextScore - state.score;
   state.score = nextScore;
+  if (definition.id === "mugwort") {
+    addMugwortSwingCharges(state);
+  }
+  if (definition.id === "rope") {
+    addRopeAbsorbCharges(state);
+  }
   return { scoreDelta: delta };
+}
+
+function addMugwortSwingCharges(state: GameState): void {
+  state.mugwortSwingCharges = Math.min(
+    MAX_MUGWORT_SWING_CHARGES,
+    state.mugwortSwingCharges + MUGWORT_SWINGS_PER_ITEM,
+  );
+}
+
+function addRopeAbsorbCharges(state: GameState): void {
+  state.ropeAbsorbCharges = Math.min(
+    MAX_ROPE_ABSORB_CHARGES,
+    state.ropeAbsorbCharges + ROPE_ABSORB_CHARGES_PER_ITEM,
+  );
 }
 
 function applyCaughtBuff(state: GameState, buffType: BuffType): CatchResult {
@@ -813,11 +954,15 @@ function applyCaughtBuff(state: GameState, buffType: BuffType): CatchResult {
   }
   if (buffType === "speed") {
     state.speedBuffActive = true;
-    state.speedBuffEndTime = state.elapsedMs + SPEED_BUFF_DURATION_MS;
+    state.speedBuffEndTime = state.elapsedMs + getConfiguredBuffDurationMs(state, "speed");
   }
   if (buffType === "shield") {
     state.shieldActive = true;
-    state.shieldEndTime = state.elapsedMs + SHIELD_BUFF_DURATION_MS;
+    state.shieldEndTime = state.elapsedMs + getConfiguredBuffDurationMs(state, "shield");
+  }
+  if (buffType === "shrink") {
+    state.shrinkActive = true;
+    state.shrinkEndTime = state.elapsedMs + getConfiguredBuffDurationMs(state, "shrink");
   }
   return { scoreDelta: 0, buffType };
 }
@@ -832,7 +977,8 @@ function activateSpawnMultiplierBuff(state: GameState, requestedMultiplier: 2 | 
     nextMultiplier = 3;
   }
   state.spawnMultiplier = nextMultiplier;
-  state.spawnMultiplierEndTime = state.elapsedMs + MULTIPLIER_BUFF_DURATION_MS;
+  const durationType = requestedMultiplier === 3 ? "x3" : requestedMultiplier === 2 ? "x2" : "x3";
+  state.spawnMultiplierEndTime = state.elapsedMs + getConfiguredBuffDurationMs(state, durationType);
   if (nextMultiplier === 5 && state.linkBonusActive) {
     state.x5NoBadUntilTime = Math.max(state.x5NoBadUntilTime, state.spawnMultiplierEndTime);
   }
@@ -841,7 +987,7 @@ function activateSpawnMultiplierBuff(state: GameState, requestedMultiplier: 2 | 
 function upgradeActiveMultiplierForLinkBonus(state: GameState): void {
   if (state.spawnMultiplier > 1 && state.elapsedMs < state.spawnMultiplierEndTime) {
     state.spawnMultiplier = 5;
-    state.spawnMultiplierEndTime = state.elapsedMs + MULTIPLIER_BUFF_DURATION_MS;
+    state.spawnMultiplierEndTime = state.elapsedMs + getConfiguredMultiplierBonusDurationMs(state);
     state.x5NoBadUntilTime = Math.max(state.x5NoBadUntilTime, state.spawnMultiplierEndTime);
   }
 }
@@ -876,7 +1022,7 @@ function applyCaughtLinkLetter(state: GameState, letter: LinkLetter): CatchResul
     upgradeActiveMultiplierForLinkBonus(state);
   } else if (state.spawnMultiplier > 1 && state.elapsedMs < state.spawnMultiplierEndTime) {
     state.spawnMultiplier = 5;
-    state.spawnMultiplierEndTime = state.elapsedMs + MULTIPLIER_BUFF_DURATION_MS;
+    state.spawnMultiplierEndTime = state.elapsedMs + getConfiguredMultiplierBonusDurationMs(state);
   }
 
   return {
@@ -1059,6 +1205,41 @@ function dissolveBadItemsForLinkBonus(state: GameState, items: FallingItem[]): n
   return clearedBadItemCount;
 }
 
+function dissolveBadItemsInMugwortArc(state: GameState): number {
+  const arc = getMugwortSwingArc(state.width, state.height, state.boatX, getActiveBoatScale(state));
+  let clearedBadItemCount = 0;
+  for (const item of state.items) {
+    const definition = ITEM_DEFINITION_BY_ID.get(item.definitionId);
+    if (definition?.kind !== "bad" || item.isDissolving) continue;
+    const itemRect = getFallingItemRect(item, definition);
+    const itemCenterX = itemRect.x + itemRect.width / 2;
+    const itemCenterY = itemRect.y + itemRect.height / 2;
+    const dx = itemCenterX - arc.centerX;
+    const dy = itemCenterY - arc.centerY;
+    if (itemCenterY > arc.centerY || dx * dx + dy * dy > arc.radius * arc.radius) continue;
+    dissolveItem(state, item, "good");
+    clearedBadItemCount += 1;
+  }
+  return clearedBadItemCount;
+}
+
+function absorbPositiveItemsOnScreen(state: GameState): { absorbedItemCount: number; scoreDelta: number } {
+  let absorbedItemCount = 0;
+  let scoreDelta = 0;
+  for (const item of state.items) {
+    const definition = ITEM_DEFINITION_BY_ID.get(item.definitionId);
+    if (definition?.kind !== "good" || item.isDissolving) continue;
+    const itemRect = getFallingItemRect(item, definition);
+    if (itemRect.bottom < 0 || itemRect.top > state.height) continue;
+    const catchResult = applyCaughtItem(state, definition);
+    scoreDelta += catchResult.scoreDelta;
+    dissolveItem(state, item, "good");
+    pushFloatText(state, createFloatText(state, definition, catchResult, item.x, item.y));
+    absorbedItemCount += 1;
+  }
+  return { absorbedItemCount, scoreDelta };
+}
+
 function dissolveItem(state: GameState, item: FallingItem, kind: FloatText["kind"]): void {
   item.isDissolving = true;
   item.dissolveAgeMs = 0;
@@ -1129,12 +1310,25 @@ function getBuffLabel(buffType: BuffType): string {
   if (buffType === "x2") return "福气 X2";
   if (buffType === "x3") return "福气 X3";
   if (buffType === "speed") return "疾风接福";
-  return "艾草护盾";
+  if (buffType === "shield") return "艾草护盾";
+  return "福舟变小";
 }
 
-function getBuffDurationMs(buffType: BuffType): number {
+function getConfiguredBuffDurationMs(state: GameState, buffType: BuffType): number {
+  return state.settings.buffDurationsMs[buffType] ?? getDefaultBuffDurationMs(buffType);
+}
+
+function getConfiguredMultiplierBonusDurationMs(state: GameState): number {
+  return Math.max(
+    getConfiguredBuffDurationMs(state, "x2"),
+    getConfiguredBuffDurationMs(state, "x3"),
+  );
+}
+
+function getDefaultBuffDurationMs(buffType: BuffType): number {
   if (buffType === "speed") return SPEED_BUFF_DURATION_MS;
   if (buffType === "shield") return SHIELD_BUFF_DURATION_MS;
+  if (buffType === "shrink") return SHRINK_BUFF_DURATION_MS;
   return MULTIPLIER_BUFF_DURATION_MS;
 }
 

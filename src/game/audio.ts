@@ -26,7 +26,9 @@ const SFX_POOL_SIZE: Record<SfxKey, number> = {
   countdownTick: 1,
   gameFinish: 1,
   linkBonus: 1,
+  mugwortSwing: 1,
   readyGo: 1,
+  ropeAbsorb: 1,
   start: 1,
   uiClick: 2,
 };
@@ -38,7 +40,9 @@ const SFX_COOLDOWN_MS: Record<SfxKey, number> = {
   countdownTick: 180,
   gameFinish: 260,
   linkBonus: 700,
+  mugwortSwing: 260,
   readyGo: 120,
+  ropeAbsorb: 260,
   start: 120,
   uiClick: 70,
 };
@@ -141,6 +145,14 @@ export class AudioManager {
     if (now - this.lastLinkBonusAt < 700) return;
     this.lastLinkBonusAt = now;
     this.playSfxInternal("linkBonus", { volume: 0.82, duckBgm: true });
+  }
+
+  playMugwortSwing(): void {
+    this.playSfxInternal("mugwortSwing", { volume: 0.86 });
+  }
+
+  playRopeAbsorb(): void {
+    this.playSfxInternal("ropeAbsorb", { volume: 0.86 });
   }
 
   private playSfxInternal(

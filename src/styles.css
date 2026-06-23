@@ -80,6 +80,7 @@ a {
 .game-canvas {
   width: 100%;
   height: 100%;
+  image-rendering: crisp-edges;
   image-rendering: pixelated;
   touch-action: none;
 }
@@ -171,6 +172,7 @@ h1 {
 .secondary-button,
 .catalog-button,
 .rules-button,
+.settings-button,
 .download-link {
   min-height: 52px;
   border: 0;
@@ -220,7 +222,8 @@ h1 {
   line-height: 1;
 }
 
-.rules-button {
+.rules-button,
+.settings-button {
   min-height: 38px;
   justify-self: center;
   padding: 0 18px;
@@ -235,6 +238,7 @@ h1 {
 .secondary-button:active,
 .catalog-button:active,
 .rules-button:active,
+.settings-button:active,
 .download-link:active {
   transform: translateY(4px);
   box-shadow: 0 3px 0 rgba(99, 45, 20, 0.28);
@@ -571,7 +575,8 @@ h1 {
   gap: 10px;
 }
 
-.rules-modal {
+.rules-modal,
+.settings-modal {
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -581,7 +586,8 @@ h1 {
   background: rgba(5, 41, 34, 0.58);
 }
 
-.rules-panel {
+.rules-panel,
+.settings-panel {
   position: relative;
   width: min(100%, 356px);
   max-height: min(88dvh, 720px);
@@ -601,7 +607,8 @@ h1 {
   box-shadow: 0 14px 0 rgba(9, 77, 61, 0.24);
 }
 
-.rules-close {
+.rules-close,
+.settings-close {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -609,7 +616,8 @@ h1 {
   height: 38px;
 }
 
-.rules-panel h2 {
+.rules-panel h2,
+.settings-panel h2 {
   margin: 0;
   color: var(--leaf-dark);
   font-family: var(--brush-font);
@@ -703,6 +711,60 @@ h1 {
 
 .rules-panel > .primary-button {
   min-height: 46px;
+}
+
+.settings-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.settings-presets button {
+  min-height: 36px;
+  border: 3px solid rgba(18, 106, 88, 0.58);
+  border-radius: 8px;
+  background: rgba(255, 251, 234, 0.86);
+  color: var(--leaf-dark);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.settings-presets button.is-selected {
+  border-color: var(--gold);
+  background: rgba(201, 53, 37, 0.86);
+  color: var(--cream);
+  box-shadow: 0 0 10px rgba(255, 216, 106, 0.42);
+}
+
+.settings-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-fields label {
+  display: grid;
+  grid-template-columns: 86px 44px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 9px;
+  border: 3px solid rgba(214, 174, 94, 0.74);
+  background: rgba(255, 248, 223, 0.82);
+  color: var(--leaf-dark);
+  font-size: 13px;
+  font-weight: 900;
+  text-align: left;
+}
+
+.settings-fields strong {
+  color: var(--vermilion);
+  text-align: right;
+}
+
+.settings-fields input[type="range"] {
+  width: 100%;
+  accent-color: var(--vermilion);
 }
 
 @keyframes link-bonus-pop {

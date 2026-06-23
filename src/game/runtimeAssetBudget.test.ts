@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_URLS, BOAT_CONFIG, CHARACTER_CONFIGS, ITEM_DEFINITIONS } from "./content";
+import {
+  BACKGROUND_URLS,
+  BOAT_CONFIG,
+  CHARACTER_CONFIGS,
+  ITEM_DEFINITIONS,
+  getCatalogItemIconUrl,
+  getItemIconUrl,
+} from "./content";
 import type { SheetJson, SourceRect } from "./types";
 
 describe("runtime image asset budget", () => {
@@ -67,6 +74,35 @@ describe("runtime image asset budget", () => {
     }
   });
 
+  it("uses the supplied little buff source art before runtime atlas downscaling", () => {
+    const sourceUrl = new URL("../../assets/03_items/buff/buff_small.png", import.meta.url).href;
+    expect(readImageDimensions(sourceUrl)).toEqual({ width: 64, height: 64 });
+  });
+
+  it("keeps rules item icons on 32px runtime files", () => {
+    for (const definition of ITEM_DEFINITIONS) {
+      const iconUrl = getItemIconUrl(definition.id);
+      expect(iconUrl).not.toContain("items_atlas.png");
+      const dimensions = readImageDimensions(iconUrl);
+      expect(dimensions.width).toBeLessThanOrEqual(32);
+      expect(dimensions.height).toBeLessThanOrEqual(32);
+    }
+  });
+
+  it("keeps catalog icons on transparent cutout runtime files while gameplay uses the 32px atlas", () => {
+    for (const itemId of ["zongzi", "mugwort", "sachet", "rope"]) {
+      const iconUrl = getCatalogItemIconUrl(itemId);
+      expect(iconUrl).toContain("assets_runtime/03_items/catalog/");
+      expect(iconUrl).not.toContain("items_atlas.png");
+      const dimensions = readImageDimensions(iconUrl);
+      expect(dimensions.width).toBeGreaterThan(32);
+      expect(dimensions.height).toBeGreaterThan(32);
+      expect(dimensions.width).toBeLessThanOrEqual(512);
+      expect(dimensions.height).toBeLessThanOrEqual(512);
+      expect(readPngColorType(iconUrl)).toBe(6);
+    }
+  });
+
   it("loads optimized runtime character frames and sheets", () => {
     const characterAtlasUrls = new Set(CHARACTER_CONFIGS.map((config) => config.sheetImageUrl));
     expect(characterAtlasUrls.size).toBe(1);
@@ -126,6 +162,12 @@ function isPng(buffer: Buffer): boolean {
 
 function isWebp(buffer: Buffer): boolean {
   return buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+}
+
+function readPngColorType(url: string): number {
+  const buffer = readFileSync(fileURLToPath(url));
+  if (!isPng(buffer)) throw new Error(`Not a PNG: ${url}`);
+  return buffer[25];
 }
 
 function readWebpDimensions(buffer: Buffer): ImageDimensions {

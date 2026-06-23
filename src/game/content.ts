@@ -43,10 +43,22 @@ const ITEM_ICON_URLS: Record<string, string> = {
   buff_x3: new URL("../../assets_runtime/03_items/buff/buff_x3.png", import.meta.url).href,
   buff_speed: new URL("../../assets_runtime/03_items/buff/buff_speed.png", import.meta.url).href,
   buff_hudun: new URL("../../assets_runtime/03_items/buff/buff_hudun.png", import.meta.url).href,
+  buff_small: new URL("../../assets_runtime/03_items/buff/buff_small.png", import.meta.url).href,
 };
 
 export function getItemIconUrl(itemId: string): string {
   return ITEM_ICON_URLS[itemId] ?? ITEM_ATLAS_URL;
+}
+
+const CATALOG_ITEM_ICON_URLS: Record<string, string> = {
+  zongzi: new URL("../../assets_runtime/03_items/catalog/item_zongzi.png", import.meta.url).href,
+  mugwort: new URL("../../assets_runtime/03_items/catalog/item_mugwort.png", import.meta.url).href,
+  sachet: new URL("../../assets_runtime/03_items/catalog/item_sachet.png", import.meta.url).href,
+  rope: new URL("../../assets_runtime/03_items/catalog/item_rope.png", import.meta.url).href,
+};
+
+export function getCatalogItemIconUrl(itemId: string): string {
+  return CATALOG_ITEM_ICON_URLS[itemId] ?? getItemIconUrl(itemId);
 }
 
 export const BACKGROUND_URLS = {
@@ -288,6 +300,16 @@ export const ITEM_DEFINITIONS: ItemDefinition[] = [
     source: getItemAtlasSource("buff_hudun"),
   },
   {
+    id: "buff_small",
+    label: "福舟变小",
+    points: 0,
+    kind: "buff",
+    buffType: "shrink",
+    weight: 0,
+    imageUrl: ITEM_ATLAS_URL,
+    source: getItemAtlasSource("buff_small"),
+  },
+  {
     id: "cloud",
     label: "乌云",
     points: -10,
@@ -348,37 +370,39 @@ export const AUDIO_MANIFEST = {
     result: new URL("../../assets/06_audio/bgm/result_jingle.m4a", import.meta.url).href,
   },
   sfx: {
-    uiClick: new URL("../../assets/06_audio/sfx/ui_click.wav", import.meta.url).href,
-    start: new URL("../../assets/06_audio/sfx/start.wav", import.meta.url).href,
-    readyGo: new URL("../../assets/06_audio/sfx/readygo.wav", import.meta.url).href,
-    catchGood01: new URL("../../assets/06_audio/sfx/catch_good_01.wav", import.meta.url).href,
-    catchGood02: new URL("../../assets/06_audio/sfx/catch_good_02.wav", import.meta.url).href,
-    catchBad: new URL("../../assets/06_audio/sfx/catch_bad.wav", import.meta.url).href,
-    countdownTick: new URL("../../assets/06_audio/sfx/countdown_tick.wav", import.meta.url).href,
-    gameFinish: new URL("../../assets/06_audio/sfx/game_finish.wav", import.meta.url).href,
-    linkBonus: new URL("../../assets/06_audio/sfx/link_bonus.wav", import.meta.url).href,
+    uiClick: new URL("../../assets/06_audio/sfx/ui_click.m4a", import.meta.url).href,
+    start: new URL("../../assets/06_audio/sfx/start.m4a", import.meta.url).href,
+    readyGo: new URL("../../assets/06_audio/sfx/readygo.m4a", import.meta.url).href,
+    catchGood01: new URL("../../assets/06_audio/sfx/catch_good_01.m4a", import.meta.url).href,
+    catchGood02: new URL("../../assets/06_audio/sfx/catch_good_02.m4a", import.meta.url).href,
+    catchBad: new URL("../../assets/06_audio/sfx/catch_bad.m4a", import.meta.url).href,
+    countdownTick: new URL("../../assets/06_audio/sfx/countdown_tick.m4a", import.meta.url).href,
+    gameFinish: new URL("../../assets/06_audio/sfx/game_finish.m4a", import.meta.url).href,
+    linkBonus: new URL("../../assets/06_audio/sfx/link_bonus.m4a", import.meta.url).href,
+    mugwortSwing: new URL("../../assets/06_audio/sfx/aicao_through.m4a", import.meta.url).href,
+    ropeAbsorb: new URL("../../assets/06_audio/sfx/wcs_xishou.m4a", import.meta.url).href,
   },
   voice: {
     gameStart: new URL(
-      "../../assets/06_audio/voice/intro/voice_game_start_01.wav",
+      "../../assets/06_audio/voice/intro/voice_game_start_01.m4a",
       import.meta.url,
     ).href,
     countdown3s: new URL(
-      "../../assets/06_audio/voice/intro/voice_countdown_3s.wav",
+      "../../assets/06_audio/voice/intro/voice_countdown_3s.m4a",
       import.meta.url,
     ).href,
     results: [
-      new URL("../../assets/06_audio/voice/result/voice_result_01.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_02.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_03.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_04.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_05.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_06.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_07.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_08.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_09.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_10.wav", import.meta.url).href,
-      new URL("../../assets/06_audio/voice/result/voice_result_11.wav", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_01.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_02.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_03.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_04.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_05.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_06.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_07.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_08.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_09.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_10.m4a", import.meta.url).href,
+      new URL("../../assets/06_audio/voice/result/voice_result_11.m4a", import.meta.url).href,
     ],
   },
 } as const;

@@ -49,6 +49,21 @@ describe("AudioManager bgm playback", () => {
     expect(AUDIO_MANIFEST.bgm.result).toContain("result_jingle.m4a");
   });
 
+  it("uses m4a files for all runtime sfx and voice audio", () => {
+    const audioUrls = [
+      ...Object.values(AUDIO_MANIFEST.sfx),
+      AUDIO_MANIFEST.voice.gameStart,
+      AUDIO_MANIFEST.voice.countdown3s,
+      ...AUDIO_MANIFEST.voice.results,
+    ];
+
+    expect(audioUrls.length).toBeGreaterThan(0);
+    expect(audioUrls.every((url) => url.endsWith(".m4a"))).toBe(true);
+    expect(AUDIO_MANIFEST.sfx.uiClick).toContain("ui_click.m4a");
+    expect(AUDIO_MANIFEST.sfx.mugwortSwing).toContain("aicao_through.m4a");
+    expect(AUDIO_MANIFEST.sfx.ropeAbsorb).toContain("wcs_xishou.m4a");
+  });
+
   it("plays the result jingle once instead of looping it", async () => {
     const audio = new AudioManager();
 
@@ -118,5 +133,25 @@ describe("AudioManager bgm playback", () => {
       .filter((instance) => instance.src.includes("catch_bad"))
       .reduce((total, instance) => total + instance.play.mock.calls.length, 0);
     expect(catchBadPlays).toBe(1);
+  });
+
+  it("plays dedicated action sfx for mugwort swing and rope absorb", async () => {
+    const audio = new AudioManager();
+    await audio.unlock();
+
+    vi.mocked(performance.now).mockReturnValue(3_000);
+    audio.playMugwortSwing();
+    vi.mocked(performance.now).mockReturnValue(3_200);
+    audio.playRopeAbsorb();
+
+    const mugwortPlays = FakeAudio.instances
+      .filter((instance) => instance.src.includes("aicao_through"))
+      .reduce((total, instance) => total + instance.play.mock.calls.length, 0);
+    const ropePlays = FakeAudio.instances
+      .filter((instance) => instance.src.includes("wcs_xishou"))
+      .reduce((total, instance) => total + instance.play.mock.calls.length, 0);
+
+    expect(mugwortPlays).toBe(1);
+    expect(ropePlays).toBe(1);
   });
 });

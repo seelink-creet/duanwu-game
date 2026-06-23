@@ -9,12 +9,22 @@ import {
   unlockCatalogAfterCompletedGame,
 } from "./game/catalog";
 import { GAME_DURATION_MS, ITEM_DEFINITION_BY_ID, ITEM_DEFINITIONS, LINK_LETTERS, getItemIconUrl } from "./game/content";
+import { getCatalogItemIconUrl } from "./game/content";
+import { getMugwortButtonRect, getRopeButtonRect, rectContainsPoint } from "./game/layout";
 import { AdaptivePerformanceController, HUD_UPDATE_INTERVAL_MS, getInitialPerformanceTier } from "./game/performance";
 import { createResultPoster, selectPosterBackgroundKey } from "./game/poster";
 import { GameRenderer } from "./game/renderer";
 import { createResultViewModel } from "./game/resultView";
 import { getEndlessTitleForTime, getRandomBlessing, getTitleForScore } from "./game/results";
 import { createRulesViewModel, markRulesSeen, shouldShowRulesBeforeStart } from "./game/rules";
+import {
+  DEFAULT_GAME_SETTINGS,
+  EASY_GAME_SETTINGS,
+  cloneGameSettings,
+  normalizeGameSettings,
+  readGameSettings,
+  writeGameSettings,
+} from "./game/settings";
 import { isDebugMode } from "./game/debug";
 import {
   readEndlessDifficultySelection,
@@ -30,11 +40,13 @@ import {
   normalizeEndlessDifficultyId,
   resizeGameState,
   setBoatTarget,
+  triggerRopeAbsorb,
+  triggerMugwortSwing,
   updateGameState,
 } from "./game/simulation";
 import { loadVisualAssets } from "./game/assets";
 import { syncViewportHeightVariable } from "./game/viewport";
-import type { EndlessDifficultyId, GameEvent, GameMode, GameState, ResultData, VisualAssets } from "./game/types";
+import type { BuffType, EndlessDifficultyId, GameEvent, GameMode, GameSettings, GameState, ResultData, VisualAssets } from "./game/types";
 
 type Screen = "loading" | "home" | "game" | "result" | "catalog";
 
@@ -73,6 +85,18 @@ class DuanwuGameApp {
   private readonly rulesGroups = requireElement<HTMLElement>("rules-groups");
   private readonly rulesPrimary = requireElement<HTMLButtonElement>("rules-primary");
   private readonly rulesClose = requireElement<HTMLButtonElement>("rules-close");
+  private readonly settingsButton = requireElement<HTMLButtonElement>("settings-button");
+  private readonly settingsModal = requireElement<HTMLElement>("settings-modal");
+  private readonly settingsClose = requireElement<HTMLButtonElement>("settings-close");
+  private readonly settingsPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-settings-preset]"),
+  );
+  private readonly settingsDurationInputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>("[data-setting-duration]"),
+  );
+  private readonly settingsRateInputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>("[data-setting-rate]"),
+  );
   private readonly countdownPop = requireElement<HTMLElement>("countdown-pop");
   private readonly soundToggle = requireElement<HTMLButtonElement>("sound-toggle");
   private readonly resultEyebrow = requireElement<HTMLElement>("result-eyebrow");
@@ -124,10 +148,12 @@ class DuanwuGameApp {
   private currentEndlessDifficulty: EndlessDifficultyId = 1;
   private rulesMode: GameMode = "timed";
   private rulesStartAfterConfirm = false;
+  private gameSettings: GameSettings = cloneGameSettings(DEFAULT_GAME_SETTINGS);
 
   async init(): Promise<void> {
     this.hasPlayedOnce = readHasPlayedOnce();
     this.currentEndlessDifficulty = readEndlessDifficultySelection();
+    this.gameSettings = readGameSettings();
     this.bindUi();
     this.syncViewport();
     window.addEventListener("resize", () => this.syncViewport());
@@ -183,6 +209,20 @@ class DuanwuGameApp {
     this.challengeEndlessButton.addEventListener("click", () => this.requestStartMode("endless"));
     this.saveButton.addEventListener("click", () => this.savePoster());
     this.rulesButton.addEventListener("click", () => this.openRulesModal(this.currentMode, false));
+    this.settingsButton.addEventListener("click", () => this.openSettingsModal());
+    this.settingsClose.addEventListener("click", () => {
+      this.audio.playSfx("uiClick");
+      this.closeSettingsModal();
+    });
+    this.settingsModal.addEventListener("click", (event) => {
+      if (event.target === this.settingsModal) this.closeSettingsModal();
+    });
+    for (const button of this.settingsPresetButtons) {
+      button.addEventListener("click", () => this.applySettingsPreset(button.dataset.settingsPreset));
+    }
+    for (const input of [...this.settingsDurationInputs, ...this.settingsRateInputs]) {
+      input.addEventListener("input", () => this.handleSettingsInput(input));
+    }
     this.rulesPrimary.addEventListener("click", () => this.confirmRulesModal());
     this.rulesClose.addEventListener("click", () => {
       this.audio.playSfx("uiClick");
@@ -254,7 +294,10 @@ class DuanwuGameApp {
     window.setTimeout(() => this.audio.playGameStartVoice(), 260);
 
     const { width, height } = this.getStageSize();
-    this.state = createGameState(width, height, mode, { endlessDifficulty: this.currentEndlessDifficulty });
+    this.state = createGameState(width, height, mode, {
+      endlessDifficulty: this.currentEndlessDifficulty,
+      settings: this.gameSettings,
+    });
     this.state.performanceTier = this.performanceController.tier;
     this.renderer.setPerformanceTier(this.performanceController.tier);
     this.countdownVoicePlayed = false;
@@ -263,6 +306,7 @@ class DuanwuGameApp {
     this.hideLinkBonusPop();
     this.closeRulesModal();
     this.closeEndlessDifficultyModal();
+    this.closeSettingsModal();
     this.closePoster();
     this.setScreen("game");
     this.updateHud();
@@ -326,12 +370,14 @@ class DuanwuGameApp {
     if (!canOpenCatalog()) return;
     this.audio.playSfx("uiClick");
     this.closePoster();
+    this.closeSettingsModal();
     this.renderCatalog();
     this.setScreen("catalog");
   }
 
   private openEndlessDifficultyModal(): void {
     this.audio.playSfx("uiClick");
+    this.closeSettingsModal();
     this.currentEndlessDifficulty = readEndlessDifficultySelection();
     this.syncDifficultyOptions();
     this.difficultyModal.hidden = false;
@@ -342,6 +388,7 @@ class DuanwuGameApp {
     this.rulesMode = mode;
     this.rulesStartAfterConfirm = startAfterConfirm;
     this.closeEndlessDifficultyModal();
+    this.closeSettingsModal();
     this.renderRulesModal();
     this.rulesModal.hidden = false;
   }
@@ -404,6 +451,82 @@ class DuanwuGameApp {
 
   private closeEndlessDifficultyModal(): void {
     this.difficultyModal.hidden = true;
+  }
+
+  private openSettingsModal(): void {
+    this.audio.playSfx("uiClick");
+    this.closeEndlessDifficultyModal();
+    this.closeRulesModal();
+    this.syncSettingsModal();
+    this.settingsModal.hidden = false;
+  }
+
+  private closeSettingsModal(): void {
+    this.settingsModal.hidden = true;
+  }
+
+  private applySettingsPreset(value: string | undefined): void {
+    this.audio.playSfx("uiClick");
+    if (value === "easy") {
+      this.gameSettings = cloneGameSettings(EASY_GAME_SETTINGS);
+    } else if (value === "default") {
+      this.gameSettings = cloneGameSettings(DEFAULT_GAME_SETTINGS);
+    } else {
+      this.gameSettings = normalizeGameSettings({ ...this.gameSettings, preset: "custom" });
+    }
+    writeGameSettings(this.gameSettings);
+    this.syncSettingsModal();
+  }
+
+  private handleSettingsInput(input: HTMLInputElement): void {
+    const next = cloneGameSettings(this.gameSettings);
+    next.preset = "custom";
+    const durationKey = input.dataset.settingDuration as BuffType | undefined;
+    if (durationKey && durationKey in next.buffDurationsMs) {
+      next.buffDurationsMs[durationKey] = Number(input.value) * 1000;
+    }
+    const rateKey = input.dataset.settingRate as
+      | "itemDensityMultiplier"
+      | "negativeItemMultiplier"
+      | "shrinkScale"
+      | undefined;
+    if (rateKey === "itemDensityMultiplier" || rateKey === "negativeItemMultiplier" || rateKey === "shrinkScale") {
+      next[rateKey] = Number(input.value) / 100;
+    }
+    this.gameSettings = normalizeGameSettings(next);
+    writeGameSettings(this.gameSettings);
+    this.syncSettingsModal();
+  }
+
+  private syncSettingsModal(): void {
+    for (const button of this.settingsPresetButtons) {
+      const selected = button.dataset.settingsPreset === this.gameSettings.preset;
+      button.classList.toggle("is-selected", selected);
+      button.setAttribute("aria-pressed", selected ? "true" : "false");
+    }
+    for (const input of this.settingsDurationInputs) {
+      const key = input.dataset.settingDuration as BuffType | undefined;
+      if (!key || !(key in this.gameSettings.buffDurationsMs)) continue;
+      const seconds = Math.round(this.gameSettings.buffDurationsMs[key] / 1000);
+      input.value = String(seconds);
+      this.setSettingOutput(key, `${seconds}s`);
+    }
+    for (const input of this.settingsRateInputs) {
+      const key = input.dataset.settingRate as
+        | "itemDensityMultiplier"
+        | "negativeItemMultiplier"
+        | "shrinkScale"
+        | undefined;
+      if (key !== "itemDensityMultiplier" && key !== "negativeItemMultiplier" && key !== "shrinkScale") continue;
+      const value = Math.round(this.gameSettings[key] * 100);
+      input.value = String(value);
+      this.setSettingOutput(key, `${value}%`);
+    }
+  }
+
+  private setSettingOutput(key: string, value: string): void {
+    const output = this.settingsModal.querySelector<HTMLElement>(`[data-setting-output="${key}"]`);
+    if (output) output.textContent = value;
   }
 
   private syncDifficultyOptions(): void {
@@ -529,6 +652,24 @@ class DuanwuGameApp {
           duration: event.duration,
         });
       }
+      if (event.type === "mugwort_swing") {
+        this.audio.playMugwortSwing();
+        trackEvent("mugwort_swing", {
+          mode: event.mode,
+          remainingCharges: event.remainingCharges,
+          clearedBadItemCount: event.clearedBadItemCount,
+          duration: event.duration,
+        });
+      }
+      if (event.type === "rope_absorb") {
+        this.audio.playRopeAbsorb();
+        trackEvent("rope_absorb", {
+          mode: event.mode,
+          remainingCharges: event.remainingCharges,
+          absorbedItemCount: event.absorbedItemCount,
+          duration: event.duration,
+        });
+      }
       if (event.type === "countdown") {
         this.audio.playSfx("countdownTick");
         this.showCountdownPop(event.second);
@@ -608,6 +749,8 @@ class DuanwuGameApp {
 
   private beginDrag(event: PointerEvent): void {
     if (this.screen !== "game" || !this.state) return;
+    if (this.tryTriggerRopeAbsorb(event)) return;
+    if (this.tryTriggerMugwortSwing(event)) return;
     this.dragging = true;
     this.canvas.setPointerCapture(event.pointerId);
     setBoatTarget(this.state, this.getPointerX(event));
@@ -633,6 +776,52 @@ class DuanwuGameApp {
   private getPointerX(event: PointerEvent): number {
     const rect = this.canvas.getBoundingClientRect();
     return event.clientX - rect.left;
+  }
+
+  private getPointerPoint(event: PointerEvent): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+  }
+
+  private tryTriggerMugwortSwing(event: PointerEvent): boolean {
+    if (!this.state || this.state.mugwortSwingCharges <= 0) return false;
+    const point = this.getPointerPoint(event);
+    const buttonRect = getMugwortButtonRect(
+      this.state.width,
+      this.state.height,
+      this.state.boatX,
+      this.state.shrinkActive ? this.state.settings.shrinkScale : 1,
+    );
+    if (!rectContainsPoint(buttonRect, point.x, point.y)) return false;
+    event.preventDefault();
+    this.audio.playSfx("uiClick");
+    const events = triggerMugwortSwing(this.state);
+    this.handleGameEvents(events);
+    this.updateHud();
+    this.renderer?.draw(this.state);
+    return true;
+  }
+
+  private tryTriggerRopeAbsorb(event: PointerEvent): boolean {
+    if (!this.state || this.state.ropeAbsorbCharges <= 0) return false;
+    const point = this.getPointerPoint(event);
+    const buttonRect = getRopeButtonRect(
+      this.state.width,
+      this.state.height,
+      this.state.boatX,
+      this.state.shrinkActive ? this.state.settings.shrinkScale : 1,
+    );
+    if (!rectContainsPoint(buttonRect, point.x, point.y)) return false;
+    event.preventDefault();
+    this.audio.playSfx("uiClick");
+    const events = triggerRopeAbsorb(this.state);
+    this.handleGameEvents(events);
+    this.updateHud();
+    this.renderer?.draw(this.state);
+    return true;
   }
 
   private async savePoster(): Promise<void> {
@@ -767,7 +956,7 @@ class DuanwuGameApp {
         this.renderCatalog();
       });
       const image = document.createElement("img");
-      image.src = definition ? getItemIconUrl(definition.id) : "";
+      image.src = definition ? getCatalogItemIconUrl(definition.id) : "";
       image.alt = "";
       const label = document.createElement("span");
       label.textContent = item.name;
@@ -777,7 +966,7 @@ class DuanwuGameApp {
 
     this.catalogList.replaceChildren(...buttons);
     const selectedDefinition = ITEM_DEFINITION_BY_ID.get(selected.itemId);
-    this.catalogDetailImage.src = selectedDefinition ? getItemIconUrl(selectedDefinition.id) : "";
+    this.catalogDetailImage.src = selectedDefinition ? getCatalogItemIconUrl(selectedDefinition.id) : "";
     this.catalogDetailImage.alt = selected.name;
     this.catalogDetailName.textContent = selected.name;
     this.catalogDetailDescription.textContent = selected.description;

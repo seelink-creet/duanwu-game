@@ -1,6 +1,15 @@
 import { BOAT_CONFIG, ITEM_DEFINITION_BY_ID } from "./content";
-import { getBoatMetrics, getCharacterCollisionRect, getItemDrawSize, getRectDrawSize } from "./layout";
+import {
+  getBoatMetrics,
+  getCharacterCollisionRect,
+  getItemDrawSize,
+  getMugwortButtonRect,
+  getMugwortSwingArc,
+  getRectDrawSize,
+  getRopeButtonRect,
+} from "./layout";
 import { getEffectBudget, getRenderDpr, type EffectBudget } from "./performance";
+import { getActiveBoatScale } from "./simulation";
 import type {
   CharacterRuntimeAsset,
   FallingItem,
@@ -10,6 +19,7 @@ import type {
   SpriteFrameAsset,
   VisualAssets,
 } from "./types";
+import type { Rect } from "./layout";
 
 interface BoatLayerTransform {
   offsetX: number;
@@ -153,12 +163,14 @@ export class GameRenderer {
 
   private drawBoat(state: GameState, effectBudget: EffectBudget): void {
     const ctx = this.context;
-    const boat = getBoatMetrics(state.width, state.height, state.boatX);
+    const shrinkScale = getActiveBoatScale(state);
+    const boat = getBoatMetrics(state.width, state.height, state.boatX, shrinkScale);
     const bonusScale = getLinkBonusBoatScale(state);
     const boatX = boat.x + (boat.width * (1 - bonusScale)) / 2;
     const boatY = boat.y + (boat.height * (1 - bonusScale)) / 2;
     const boatWidth = boat.width * bonusScale;
     const boatHeight = boat.height * bonusScale;
+    const offsetScale = shrinkScale * bonusScale;
     const bob = Math.sin(state.elapsedMs / 360) * 3;
 
     if (state.speedBuffActive) {
@@ -206,7 +218,7 @@ export class GameRenderer {
         layer: character.config.layer,
         order: index,
         draw: () =>
-          this.drawCharacter(character, state.elapsedMs, boatX, boatY + bob, boatWidth, boatHeight),
+          this.drawCharacter(character, state.elapsedMs, boatX, boatY + bob, boatWidth, boatHeight, offsetScale),
       })),
       {
         layer: BOAT_CONFIG.frontLayer,
@@ -238,8 +250,10 @@ export class GameRenderer {
       this.drawShield(state, boatX, boatY + bob, boatWidth, boatHeight);
     }
 
+    this.drawMugwortTools(state);
+
     if (this.debugGuides) {
-      this.drawDebugGuides(state, boatX, boatY + bob, boatWidth, boatHeight);
+      this.drawDebugGuides(state, boatX, boatY + bob, boatWidth, boatHeight, offsetScale);
     }
   }
 
@@ -250,6 +264,7 @@ export class GameRenderer {
     boatY: number,
     boatWidth: number,
     boatHeight: number,
+    offsetScale: number,
   ): void {
     const frame = selectFrame(
       character.frames,
@@ -261,12 +276,12 @@ export class GameRenderer {
       boatX +
       boatWidth * character.config.anchorX -
       drawSize.width / 2 +
-      character.config.offsetX;
+      character.config.offsetX * offsetScale;
     const y =
       boatY +
       boatHeight * character.config.anchorY -
       drawSize.height / 2 +
-      character.config.offsetY;
+      character.config.offsetY * offsetScale;
 
     drawCropped(this.context, frame.image, frame.source, x, y, drawSize.width, drawSize.height);
   }
@@ -291,15 +306,113 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawMugwortTools(state: GameState): void {
+    if (state.mugwortSwingActive) {
+      this.drawMugwortSwing(state);
+    }
+    if (state.ropeAbsorbActive) {
+      this.drawRopeAbsorb(state);
+    }
+    if (state.ropeAbsorbCharges > 0) {
+      this.drawRopeButton(state);
+    }
+    if (state.mugwortSwingCharges > 0) {
+      this.drawMugwortButton(state);
+    }
+  }
+
+  private drawMugwortButton(state: GameState): void {
+    const asset = this.assets.items.mugwort;
+    if (!asset) return;
+    const rect = getMugwortButtonRect(state.width, state.height, state.boatX, getActiveBoatScale(state));
+    drawActionBubble(this.context, rect, asset, state.mugwortSwingCharges, state.mugwortSwingActive);
+  }
+
+  private drawRopeButton(state: GameState): void {
+    const asset = this.assets.items.rope;
+    if (!asset) return;
+    const rect = getRopeButtonRect(state.width, state.height, state.boatX, getActiveBoatScale(state));
+    drawActionBubble(this.context, rect, asset, state.ropeAbsorbCharges, state.ropeAbsorbActive);
+  }
+
+  private drawMugwortSwing(state: GameState): void {
+    const asset = this.assets.items.mugwort;
+    if (!asset) return;
+    const arc = getMugwortSwingArc(state.width, state.height, state.boatX, getActiveBoatScale(state));
+    const progress = Math.min(1, Math.max(0, (state.elapsedMs - state.mugwortSwingStartTime) /
+      Math.max(1, state.mugwortSwingEndTime - state.mugwortSwingStartTime)));
+    const angle = state.mugwortSwingDirection === 1
+      ? Math.PI + progress * Math.PI
+      : Math.PI * 2 - progress * Math.PI;
+    const x = arc.centerX + Math.cos(angle) * arc.radius;
+    const y = arc.centerY + Math.sin(angle) * arc.radius;
+    const ctx = this.context;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.38;
+    ctx.strokeStyle = "rgba(186, 230, 105, 0.72)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(arc.centerX, arc.centerY, arc.radius, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.78;
+    ctx.strokeStyle = "rgba(255, 233, 128, 0.8)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(arc.centerX, arc.centerY, arc.radius * 0.92, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.rotate(angle + Math.PI / 2);
+    const size = Math.round(Math.max(42, Math.min(62, state.width * 0.15)));
+    ctx.shadowColor = "rgba(255, 237, 128, 0.86)";
+    ctx.shadowBlur = 10;
+    drawCropped(ctx, asset.image, asset.source, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+
+  private drawRopeAbsorb(state: GameState): void {
+    const arc = getMugwortSwingArc(state.width, state.height, state.boatX, getActiveBoatScale(state));
+    const progress = Math.min(1, Math.max(0, (state.elapsedMs - state.ropeAbsorbStartTime) /
+      Math.max(1, state.ropeAbsorbEndTime - state.ropeAbsorbStartTime)));
+    const ctx = this.context;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let index = 0; index < 4; index += 1) {
+      const radius = arc.radius * (1.05 - progress * 0.78) - index * 14;
+      if (radius <= 0) continue;
+      ctx.globalAlpha = (1 - progress) * (0.36 - index * 0.05);
+      ctx.strokeStyle = index % 2 === 0 ? "#ffd76a" : "#85f0d1";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(arc.centerX, arc.centerY, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let index = 0; index < 10; index += 1) {
+      const angle = index * 0.92 + progress * Math.PI * 3;
+      const distance = arc.radius * (1 - progress) * (0.35 + (index % 4) * 0.16);
+      ctx.globalAlpha = 0.78 * (1 - progress);
+      ctx.fillStyle = index % 2 === 0 ? "#fff1a6" : "#77f0c6";
+      ctx.fillRect(
+        arc.centerX + Math.cos(angle) * distance,
+        arc.centerY + Math.sin(angle) * distance,
+        4,
+        4,
+      );
+    }
+    ctx.restore();
+  }
+
   private drawDebugGuides(
     state: GameState,
     boatX: number,
     boatY: number,
     boatWidth: number,
     boatHeight: number,
+    offsetScale: number,
   ): void {
     const ctx = this.context;
-    const boat = getBoatMetrics(state.width, state.height, state.boatX);
+    const boat = getBoatMetrics(state.width, state.height, state.boatX, getActiveBoatScale(state));
     ctx.save();
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
@@ -321,11 +434,11 @@ export class GameRenderer {
     ctx.strokeStyle = "rgba(214, 174, 94, 0.95)";
     ctx.strokeRect(frontRect.x, frontRect.y, frontRect.width, frontRect.height);
     for (const character of this.assets.characters) {
-      const collisionRect = getCharacterCollisionRect(character.config, boatX, boatY, boatWidth, boatHeight);
+      const collisionRect = getCharacterCollisionRect(character.config, boatX, boatY, boatWidth, boatHeight, offsetScale);
       ctx.strokeStyle = "rgba(18, 106, 88, 0.92)";
       ctx.strokeRect(collisionRect.x, collisionRect.y, collisionRect.width, collisionRect.height);
-      const anchorX = boatX + boatWidth * character.config.anchorX + character.config.offsetX;
-      const anchorY = boatY + boatHeight * character.config.anchorY + character.config.offsetY;
+      const anchorX = boatX + boatWidth * character.config.anchorX + character.config.offsetX * offsetScale;
+      const anchorY = boatY + boatHeight * character.config.anchorY + character.config.offsetY * offsetScale;
       ctx.fillStyle = "#d63525";
       ctx.fillRect(anchorX - 3, anchorY - 3, 6, 6);
       ctx.strokeStyle = "#fff8df";
@@ -395,27 +508,28 @@ function drawItem(
   effectBudget: EffectBudget,
 ): void {
   const drawSize = getItemDrawSize(definition, item.size);
+  const pixelWidth = Math.max(1, Math.round(drawSize.width));
+  const pixelHeight = Math.max(1, Math.round(drawSize.height));
   const flash = Math.sin(item.ageMs / 90) > 0.82 ? 0.9 : 1;
 
   if (item.isDissolving) {
-    drawDissolvingItem(ctx, item, asset, drawSize.width, drawSize.height, effectBudget.dissolveSparkCount);
+    drawDissolvingItem(ctx, item, asset, pixelWidth, pixelHeight, effectBudget.dissolveSparkCount);
     return;
   }
 
   ctx.save();
-  ctx.translate(item.x, item.y + drawSize.height / 2);
-  ctx.rotate(item.rotation);
+  ctx.translate(Math.round(item.x), Math.round(item.y + pixelHeight / 2));
   ctx.globalAlpha = flash;
   if (linkBonusActive && definition.kind === "good") {
-    drawGoodItemBonusSparks(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.goodSparkCount);
+    drawGoodItemBonusSparks(ctx, item.ageMs, pixelWidth, pixelHeight, effectBudget.goodSparkCount);
   }
   if (definition.kind === "buff") {
-    drawBuffItemGlow(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.buffSparkCount);
+    drawBuffItemGlow(ctx, item.ageMs, pixelWidth, pixelHeight, effectBudget.buffSparkCount);
     ctx.shadowColor = "rgba(96, 214, 255, 0.72)";
     ctx.shadowBlur = Math.min(10, 4 + effectBudget.buffSparkCount);
   }
   if (definition.kind === "linkLetter") {
-    drawLinkLetterGlow(ctx, item.ageMs, drawSize.width, drawSize.height, effectBudget.linkSparkCount);
+    drawLinkLetterGlow(ctx, item.ageMs, pixelWidth, pixelHeight, effectBudget.linkSparkCount);
     ctx.shadowColor = "rgba(255, 217, 106, 0.92)";
     ctx.shadowBlur = Math.min(13, 5 + effectBudget.linkSparkCount);
   }
@@ -423,11 +537,61 @@ function drawItem(
     ctx,
     asset.image,
     asset.source,
-    -drawSize.width / 2,
-    -drawSize.height / 2,
-    drawSize.width,
-    drawSize.height,
+    -Math.floor(pixelWidth / 2),
+    -Math.floor(pixelHeight / 2),
+    pixelWidth,
+    pixelHeight,
   );
+  ctx.restore();
+}
+
+function drawActionBubble(
+  ctx: CanvasRenderingContext2D,
+  rect: Rect,
+  asset: ImageRuntimeAsset,
+  charges: number,
+  active: boolean,
+): void {
+  const radius = rect.width / 2;
+  const cx = rect.x + radius;
+  const cy = rect.y + radius;
+  ctx.save();
+  ctx.globalAlpha = active ? 0.76 : 0.96;
+  ctx.fillStyle = "rgba(255, 248, 223, 0.48)";
+  ctx.strokeStyle = "rgba(255, 230, 148, 0.88)";
+  ctx.lineWidth = 3;
+  ctx.shadowColor = "rgba(255, 236, 156, 0.52)";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = active ? 0.32 : 0.42;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+  ctx.beginPath();
+  ctx.arc(cx - radius * 0.28, cy - radius * 0.3, radius * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  const iconSize = Math.round(rect.width * 0.66);
+  drawCropped(
+    ctx,
+    asset.image,
+    asset.source,
+    Math.round(cx - iconSize / 2),
+    Math.round(cy - iconSize / 2),
+    iconSize,
+    iconSize,
+  );
+  ctx.fillStyle = "#c93525";
+  ctx.strokeStyle = "#fff8df";
+  ctx.lineWidth = 3;
+  ctx.font = "900 15px 'PingFang SC', sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  const label = String(charges);
+  ctx.strokeText(label, rect.right - 4, rect.bottom - 3);
+  ctx.fillText(label, rect.right - 4, rect.bottom - 3);
   ctx.restore();
 }
 

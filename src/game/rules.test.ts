@@ -42,7 +42,7 @@ describe("rules modal copy", () => {
     expect(view.groups.map((group) => group.title)).toEqual(["正向道具", "负面道具", "增益道具"]);
     expect(view.groups[0].itemIds).toEqual(["zongzi", "mugwort", "sachet", "rope"]);
     expect(view.groups[1].itemIds).toEqual(["cloud", "bug"]);
-    expect(view.groups[2].itemIds).toEqual(["buff_x2", "buff_x3", "buff_speed", "buff_hudun"]);
+    expect(view.groups[2].itemIds).toEqual(["buff_x2", "buff_x3", "buff_speed", "buff_hudun", "buff_small"]);
   });
 
   it("keeps endless mode instructions focused on health and master mode", () => {

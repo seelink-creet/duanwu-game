@@ -22,7 +22,7 @@ export interface RulesViewModel {
 
 const POSITIVE_ITEM_IDS = ["zongzi", "mugwort", "sachet", "rope"];
 const BAD_ITEM_IDS = ["cloud", "bug"];
-const BUFF_ITEM_IDS = ["buff_x2", "buff_x3", "buff_speed", "buff_hudun"];
+const BUFF_ITEM_IDS = ["buff_x2", "buff_x3", "buff_speed", "buff_hudun", "buff_small"];
 
 export function readRulesSeen(storage: StorageLike = localStorage): boolean {
   try {
@@ -67,7 +67,7 @@ export function createRulesViewModel(mode: GameMode): RulesViewModel {
       },
       {
         title: "增益道具",
-        description: "X2、X3、加速、艾草护盾，短时间提升接福能力。",
+        description: "X2、X3、加速、艾草护盾、福舟变小，短时间提升接福能力。",
         itemIds: BUFF_ITEM_IDS,
       },
     ],

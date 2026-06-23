@@ -54,6 +54,7 @@ ITEMS: tuple[AtlasItem, ...] = (
     AtlasItem("buff_x3", "buff/buff_x3.png"),
     AtlasItem("buff_speed", "buff/buff_speed.png"),
     AtlasItem("buff_hudun", "buff/buff_hudun.png"),
+    AtlasItem("buff_small", "buff/buff_small.png"),
 )
 
 CHARACTERS = ["white_zongzi_row", "green_zongzi_row", "child_drummer"]
@@ -66,6 +67,7 @@ BACKGROUND_NAMES = [
     "result_bg_03",
     "result_bg_04",
 ]
+CATALOG_ITEM_NAMES = ["zongzi", "mugwort", "sachet", "rope"]
 
 
 def main() -> None:
@@ -83,6 +85,7 @@ def main() -> None:
 
     item_manifest = optimize_item_atlas()
     manifest.update(item_manifest)
+    manifest.update(optimize_catalog_item_icons())
 
     manifest.update(optimize_character_atlas())
 
@@ -220,19 +223,14 @@ def optimize_item_atlas() -> dict[str, dict[str, int] | dict[str, dict[str, obje
     items_json: dict[str, dict[str, object]] = {}
 
     for index, item in enumerate(ITEMS):
-        source = trim_transparent(load_rgba(ASSETS / "03_items" / item.source_rel))
-        source = resize_to_fit(source, ITEM_CELL_SIZE, ITEM_CELL_SIZE)
+        source = create_runtime_item_image(ASSETS / "03_items" / item.source_rel)
         column = index % ITEM_ATLAS_COLUMNS
         row = index // ITEM_ATLAS_COLUMNS
         x = column * ITEM_CELL_SIZE
         y = row * ITEM_CELL_SIZE
-        atlas.alpha_composite(
-            source,
-            (
-                x + (ITEM_CELL_SIZE - source.width) // 2,
-                y + (ITEM_CELL_SIZE - source.height) // 2,
-            ),
-        )
+        atlas.alpha_composite(source, (x, y))
+        runtime_item_target = RUNTIME / "03_items" / item.source_rel
+        save_png(source, runtime_item_target)
         items_json[item.id] = {
             "source": {"x": x, "y": y, "w": ITEM_CELL_SIZE, "h": ITEM_CELL_SIZE},
             "visible": dimensions(source),
@@ -258,7 +256,38 @@ def optimize_item_atlas() -> dict[str, dict[str, int] | dict[str, dict[str, obje
     return {
         "03_items/items_atlas.png": dimensions(atlas),
         "03_items/items_atlas.json": {"width": atlas.width, "height": atlas.height},
+        **{
+            f"03_items/{item.source_rel}": {"width": ITEM_CELL_SIZE, "height": ITEM_CELL_SIZE}
+            for item in ITEMS
+        },
     }
+
+
+def create_runtime_item_image(source_path: Path) -> Image.Image:
+    source = trim_transparent(load_rgba(source_path))
+    source = resize_to_fit(source, ITEM_CELL_SIZE, ITEM_CELL_SIZE)
+    canvas = Image.new("RGBA", (ITEM_CELL_SIZE, ITEM_CELL_SIZE), (0, 0, 0, 0))
+    canvas.alpha_composite(
+        source,
+        (
+            (ITEM_CELL_SIZE - source.width) // 2,
+            (ITEM_CELL_SIZE - source.height) // 2,
+        ),
+    )
+    return canvas
+
+
+def optimize_catalog_item_icons() -> dict[str, dict[str, int]]:
+    manifest: dict[str, dict[str, int]] = {}
+    for name in CATALOG_ITEM_NAMES:
+        image = load_rgba(ASSETS / "03_items" / f"item_{name}.png")
+        image = remove_purple_background(image)
+        image = trim_transparent(image)
+        image = resize_to_fit(image, 512, 512)
+        target = RUNTIME / "03_items" / "catalog" / f"item_{name}.png"
+        save_png(image, target)
+        manifest[f"03_items/catalog/item_{name}.png"] = dimensions(image)
+    return manifest
 
 
 def load_rgba(path: Path) -> Image.Image:
@@ -271,6 +300,16 @@ def remove_magenta(image: Image.Image) -> Image.Image:
       for x in range(image.width):
         r, g, b, a = pixels[x, y]
         if a > 0 and r >= 240 and g <= 40 and b >= 240:
+            pixels[x, y] = (r, g, b, 0)
+    return image
+
+
+def remove_purple_background(image: Image.Image) -> Image.Image:
+    pixels = image.load()
+    for y in range(image.height):
+      for x in range(image.width):
+        r, g, b, a = pixels[x, y]
+        if a > 0 and r >= 150 and b >= 150 and g <= 150 and r > g + 45 and b > g + 45:
             pixels[x, y] = (r, g, b, 0)
     return image
 

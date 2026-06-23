@@ -8,7 +8,9 @@ export type TrackEventName =
   | "link_bonus_end"
   | "link_bonus_clear_bad_items"
   | "link_easter_egg_view"
-  | "buff_activated";
+  | "buff_activated"
+  | "mugwort_swing"
+  | "rope_absorb";
 
 export interface TrackEventPayload {
   mode: GameMode;
@@ -21,6 +23,8 @@ export interface TrackEventPayload {
   linkBonusCount?: number;
   duration?: number;
   clearedBadItemCount?: number;
+  remainingCharges?: number;
+  absorbedItemCount?: number;
   isNewRecord?: boolean;
 }
 

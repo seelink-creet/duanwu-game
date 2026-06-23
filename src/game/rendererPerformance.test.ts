@@ -17,6 +17,7 @@ class FakeCanvasContext {
   textBaseline = "";
 
   readonly drawImageSources: unknown[] = [];
+  readonly drawImageCalls: unknown[][] = [];
   save = vi.fn();
   restore = vi.fn();
   setTransform = vi.fn();
@@ -36,8 +37,10 @@ class FakeCanvasContext {
   setLineDash = vi.fn();
   strokeText = vi.fn();
   fillText = vi.fn();
-  drawImage = vi.fn((source: unknown) => {
+  drawImage = vi.fn((...args: unknown[]) => {
+    const [source] = args;
     this.drawImageSources.push(source);
+    this.drawImageCalls.push(args);
   });
 }
 
@@ -79,6 +82,32 @@ describe("renderer mobile performance", () => {
     expect(canvas.width).toBe(390);
     expect(cacheCanvas.width).toBeLessThan(canvas.width);
   });
+
+  it("draws enlarged falling item art on integer pixels without rotation blur", () => {
+    vi.stubGlobal("window", { devicePixelRatio: 1 });
+    const { renderer, mainContext, itemAtlas } = createRendererHarness();
+    const state = createGameState(390, 844, "timed");
+    state.items.push({
+      id: state.nextId++,
+      definitionId: "zongzi",
+      x: 123.4,
+      y: 210.6,
+      size: 57.8,
+      speed: 0,
+      rotation: 0.16,
+      spin: 0,
+      wobble: 0,
+      ageMs: 0,
+    });
+
+    renderer.resize(390, 844);
+    renderer.draw(state);
+
+    const itemDraw = mainContext.drawImageCalls.find((args) => args[0] === itemAtlas);
+    expect(itemDraw).toBeDefined();
+    expect(itemDraw?.slice(5, 9).every((value) => Number.isInteger(value))).toBe(true);
+    expect(mainContext.rotate).not.toHaveBeenCalled();
+  });
 });
 
 function createRendererHarness(): {
@@ -88,6 +117,7 @@ function createRendererHarness(): {
   cacheContext: FakeCanvasContext;
   cacheCanvas: HTMLCanvasElement;
   background: HTMLImageElement;
+  itemAtlas: HTMLImageElement;
 } {
   const mainContext = new FakeCanvasContext();
   const cacheContext = new FakeCanvasContext();
@@ -110,6 +140,7 @@ function createRendererHarness(): {
   });
 
   const background = createImage(1024, 1792);
+  const itemAtlas = createImage(128, 128);
   const assets: VisualAssets = {
     backgrounds: {
       home: createImage(1024, 1792),
@@ -123,7 +154,9 @@ function createRendererHarness(): {
       shield: { image: createImage(314, 314), source: { x: 0, y: 0, w: 314, h: 314 } },
     },
     characters: [],
-    items: {},
+    items: {
+      zongzi: { image: itemAtlas, source: { x: 0, y: 0, w: 32, h: 32 } },
+    },
   };
 
   return {
@@ -133,6 +166,7 @@ function createRendererHarness(): {
     cacheContext,
     cacheCanvas: cacheCanvas as HTMLCanvasElement,
     background,
+    itemAtlas,
   };
 }
 

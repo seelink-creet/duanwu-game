@@ -32,8 +32,12 @@ describe("rules entry copy", () => {
     const html = readFileSync("index.html", "utf8");
 
     expect(html).toContain('id="rules-button"');
+    expect(html).toContain('id="settings-button"');
     expect(html).toContain("玩法说明");
+    expect(html).toContain("设置");
+    expect(html).toContain("缩小程度");
     expect(html).toContain('id="rules-modal"');
+    expect(html).toContain('id="settings-modal"');
     expect(html).toContain('id="rules-groups"');
     expect(html).not.toContain('class="rule-strip"');
   });

@@ -25,18 +25,24 @@ export interface Rect {
   bottom: number;
 }
 
+export interface MugwortSwingArc {
+  centerX: number;
+  centerY: number;
+  radius: number;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-export function getBoatSize(width: number): DrawSize {
+export function getBoatSize(width: number, scale = 1): DrawSize {
   const maxAllowed = Math.max(220, width - 22);
   const maxWidth = Math.max(80, BOAT_CONFIG.maxWidth);
   const minWidth = Math.min(BOAT_CONFIG.minWidth, maxWidth);
   const boatWidth = Math.min(
     clamp(width * BOAT_CONFIG.widthRatio, minWidth, maxWidth),
     maxAllowed,
-  );
+  ) * clamp(scale, 0.05, 2);
   return {
     width: boatWidth,
     height: boatWidth * (BOAT_CONFIG.source.h / BOAT_CONFIG.source.w),
@@ -52,8 +58,8 @@ export function clampBoatX(width: number, x: number): number {
   return clamp(x, bounds.min, bounds.max);
 }
 
-export function getBoatMetrics(width: number, height: number, boatX: number): BoatMetrics {
-  const size = getBoatSize(width);
+export function getBoatMetrics(width: number, height: number, boatX: number, scale = 1): BoatMetrics {
+  const size = getBoatSize(width, scale);
   const top = clamp(
     height * BOAT_CONFIG.centerYRatio - size.height / 2,
     height * 0.66,
@@ -82,11 +88,12 @@ export function getCharacterDrawRect(
   boatY: number,
   boatWidth: number,
   boatHeight: number,
+  scale = 1,
 ): Rect {
   const drawSize = getRectDrawSize({ x: 0, y: 0, w: 314, h: 314 }, boatWidth * character.widthRatio);
   return createRect(
-    boatX + boatWidth * character.anchorX - drawSize.width / 2 + character.offsetX,
-    boatY + boatHeight * character.anchorY - drawSize.height / 2 + character.offsetY,
+    boatX + boatWidth * character.anchorX - drawSize.width / 2 + character.offsetX * scale,
+    boatY + boatHeight * character.anchorY - drawSize.height / 2 + character.offsetY * scale,
     drawSize.width,
     drawSize.height,
   );
@@ -98,8 +105,9 @@ export function getCharacterCollisionRect(
   boatY: number,
   boatWidth: number,
   boatHeight: number,
+  scale = 1,
 ): Rect {
-  const drawRect = getCharacterDrawRect(character, boatX, boatY, boatWidth, boatHeight);
+  const drawRect = getCharacterDrawRect(character, boatX, boatY, boatWidth, boatHeight, scale);
   const width = drawRect.width * character.collisionWidthRatio;
   const height = drawRect.height * character.collisionHeightRatio;
   return createRect(
@@ -110,15 +118,15 @@ export function getCharacterCollisionRect(
   );
 }
 
-export function getCharacterCollisionRects(width: number, height: number, boatX: number): Rect[] {
-  const boat = getBoatMetrics(width, height, boatX);
+export function getCharacterCollisionRects(width: number, height: number, boatX: number, scale = 1): Rect[] {
+  const boat = getBoatMetrics(width, height, boatX, scale);
   return CHARACTER_CONFIGS.map((character) =>
-    getCharacterCollisionRect(character, boat.x, boat.y, boat.width, boat.height),
+    getCharacterCollisionRect(character, boat.x, boat.y, boat.width, boat.height, scale),
   );
 }
 
-export function getShieldCollisionRect(width: number, height: number, boatX: number): Rect {
-  const boat = getBoatMetrics(width, height, boatX);
+export function getShieldCollisionRect(width: number, height: number, boatX: number, scale = 1): Rect {
+  const boat = getBoatMetrics(width, height, boatX, scale);
   const shieldWidth = boat.width * 0.9;
   const shieldHeight = shieldWidth * 0.34;
   return createRect(
@@ -127,6 +135,37 @@ export function getShieldCollisionRect(width: number, height: number, boatX: num
     shieldWidth,
     shieldHeight,
   );
+}
+
+export function getMugwortButtonRect(width: number, height: number, boatX: number, scale = 1): Rect {
+  return getLeftActionButtonRect(width, height, boatX, scale, 0);
+}
+
+export function getRopeButtonRect(width: number, height: number, boatX: number, scale = 1): Rect {
+  return getLeftActionButtonRect(width, height, boatX, scale, 1);
+}
+
+function getLeftActionButtonRect(width: number, height: number, boatX: number, scale: number, slotFromBottom: number): Rect {
+  const boat = getBoatMetrics(width, height, boatX, scale);
+  const size = clamp(width * 0.12, 42, 54);
+  const left = 12;
+  const gap = 8;
+  const mugwortTop = clamp(boat.y + boat.height * 0.08, height * 0.42, height - size - 18);
+  const top = mugwortTop - slotFromBottom * (size + gap);
+  return createRect(left, clamp(top, 12, height - size - 18), size, size);
+}
+
+export function getMugwortSwingArc(width: number, height: number, boatX: number, scale = 1): MugwortSwingArc {
+  const boat = getBoatMetrics(width, height, boatX, scale);
+  return {
+    centerX: boat.x + boat.width / 2,
+    centerY: boat.y + boat.height * 0.5,
+    radius: clamp(Math.max(boat.width * 1.05, width * 0.34), 118, width * 0.66),
+  };
+}
+
+export function rectContainsPoint(rect: Rect, x: number, y: number): boolean {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
 export function getItemDrawSize(definition: Pick<ItemDefinition, "source">, maxSize: number): DrawSize {
